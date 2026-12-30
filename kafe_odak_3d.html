@@ -1,0 +1,2347 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Kafe Odak 3D — Ortak Çalışma & Pomodoro</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+
+  <style>
+    :root {
+      --glass-bg: rgba(13, 17, 25, 0.68);
+      --glass-border: rgba(255, 255, 255, 0.14);
+      --accent: #f59e0b;
+      --accent-2: #fb923c;
+      --accent-soft: rgba(245, 158, 11, 0.22);
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      overflow: hidden; font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background: #090d16; color: #f8fafc;
+    }
+
+    #cafe-canvas {
+      position: fixed; inset: 0; width: 100%; height: 100%;
+      display: block; z-index: 1; cursor: grab;
+    }
+    #cafe-canvas:active { cursor: grabbing; }
+
+    .glass {
+      background: var(--glass-bg);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--glass-border);
+      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    }
+
+    .pill {
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(255, 255, 255, 0.13);
+      transition: all 0.18s ease;
+    }
+    .pill:hover { background: rgba(255, 255, 255, 0.14); border-color: rgba(255, 255, 255, 0.26); }
+    .pill.active { background: var(--accent-soft); border-color: var(--accent); color: #fff; }
+
+    .accent-btn {
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      color: #0f172a; font-weight: 700;
+      box-shadow: 0 10px 26px rgba(245, 158, 11, 0.35);
+      transition: transform 0.15s ease, filter 0.18s ease;
+    }
+    .accent-btn:hover { filter: brightness(1.07); }
+    .accent-btn:active { transform: scale(0.97); }
+
+    #labels-layer { position: fixed; inset: 0; z-index: 6; pointer-events: none; overflow: hidden; }
+    .avatar-tag {
+      position: absolute; transform: translate(-50%, -100%); pointer-events: auto; cursor: pointer;
+      background: rgba(11, 15, 23, 0.82); border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 14px; padding: 5px 10px; backdrop-filter: blur(10px); white-space: nowrap;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+    }
+    .avatar-tag:hover { border-color: var(--accent); }
+
+    .seat-tag {
+      position: absolute; transform: translate(-50%, -50%); pointer-events: auto; cursor: pointer;
+      background: rgba(245, 158, 11, 0.2); border: 1px dashed rgba(255, 214, 102, 0.75);
+      color: #fef3c7; font-size: 11px; font-weight: 600; padding: 3px 9px; border-radius: 999px;
+      backdrop-filter: blur(6px);
+    }
+    .seat-tag:hover { background: rgba(245, 158, 11, 0.42); color: #fff; }
+    #barista-prompt {
+      position: fixed; z-index: 25; left: 50%; bottom: calc(118px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+      display: none; align-items: center; justify-content: center; gap: 8px; padding: 9px 16px;
+      min-height: 48px; border-radius: 14px; background: rgba(8, 12, 20, 0.92);
+      border: 1px solid rgba(251, 191, 36, 0.65); color: #fff;
+      box-shadow: 0 12px 32px rgba(0,0,0,.45); backdrop-filter: blur(12px);
+      font-size: 13px; font-weight: 700; pointer-events: auto; touch-action: manipulation;
+    }
+    #laptop-prompt {
+      position: fixed; z-index: 25; left: 50%; bottom: calc(172px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+      display: none; align-items: center; gap: 8px; padding: 8px 12px;
+      min-height: 48px; touch-action: manipulation;
+      border: 1px solid rgba(56, 189, 248, .55); border-radius: 14px;
+      background: rgba(8, 12, 20, .9); color: #fff; font-size: 12px;
+      box-shadow: 0 12px 32px rgba(0,0,0,.4); backdrop-filter: blur(12px);
+    }
+
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    #lobby-screen {
+      background-image: linear-gradient(rgba(4, 8, 16, .38), rgba(4, 8, 16, .62)), url("./kafe_lobi.jpg");
+      background-size: cover;
+      background-position: center;
+      background-repeat: no-repeat;
+    }
+    button, input, select { touch-action: manipulation; }
+    @media (pointer: coarse) {
+      button, select { min-height: 44px; }
+      #barista-prompt, #laptop-prompt { min-height: 50px; }
+      #hud-timer { bottom: max(8px, env(safe-area-inset-bottom)); }
+    }
+    @media (max-width: 640px) {
+      #hud-top { top: max(8px, env(safe-area-inset-top)); left: 8px; right: 8px; }
+      #hud-friends { bottom: calc(100px + env(safe-area-inset-bottom)); }
+      #barista-prompt { bottom: calc(112px + env(safe-area-inset-bottom)); }
+      #laptop-prompt { bottom: calc(168px + env(safe-area-inset-bottom)); }
+      #splash-screen > div { padding: 1.5rem; }
+      #lobby-screen > div { padding: 1rem; gap: 1rem; }
+    }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.18); border-radius: 99px; }
+  </style>
+</head>
+<body>
+  <!-- Ana 3D Kafe Canvas -->
+  <canvas id="cafe-canvas"></canvas>
+  <div id="labels-layer"></div>
+  <button id="barista-prompt" type="button" aria-label="Kahve menüsünü aç"><span aria-hidden="true">☕</span><span>Menüyü Aç</span></button>
+  <button id="laptop-prompt" class="pill rounded-xl text-xs font-semibold">💻 Laptop'ı Aç</button>
+
+  <!-- Toast Bildirimleri -->
+  <div id="toast-root" class="fixed top-20 left-1/2 -translate-x-1/2 z-[70] flex flex-col items-center gap-2 pointer-events-none w-[92%] max-w-md"></div>
+
+  <!-- Hata / Fallback Ekranı (Three.js yüklenemezse) -->
+  <div id="fatal-error-screen" class="fixed inset-0 z-[90] hidden items-center justify-center bg-slate-950/95 p-6">
+    <div class="glass max-w-md w-full rounded-3xl p-6 text-center flex flex-col gap-4">
+      <div class="text-4xl">☕⚠️</div>
+      <h2 class="text-xl font-bold">3D Sahne Yüklenemedi</h2>
+      <p id="fatal-error-detail" class="text-sm text-slate-300">Tarayıcınız WebGL veya CDN bağlantısını engellemiş olabilir.</p>
+      <button onclick="location.reload()" class="accent-btn rounded-2xl py-3 text-sm">Yeniden Dene</button>
+    </div>
+  </div>
+
+  <!-- 1. AÇILIŞ EKRANI (SPLASH) -->
+  <section id="splash-screen" class="fixed inset-0 z-50 flex items-center justify-center p-6 bg-slate-950/55 backdrop-blur-md transition-opacity duration-500">
+    <div class="glass max-w-lg w-full rounded-[28px] p-8 text-center flex flex-col items-center gap-5">
+      <div class="w-16 h-16 rounded-2xl flex items-center justify-center text-3xl bg-amber-500/20 border border-amber-400/40 shadow-lg shadow-amber-500/20">
+        ☕
+      </div>
+      <div class="flex flex-col gap-1.5">
+        <span class="text-xs uppercase tracking-[0.22em] text-amber-300 font-semibold">Sanal Ortak Çalışma & Pomodoro</span>
+        <h1 class="text-3xl sm:text-4xl font-bold tracking-tight">Kafe Odak 3D</h1>
+        <p class="text-sm text-slate-300 max-w-md">Blender esintili 3D karakterler, değişen pencere temaları, Gnossienne No.1 piyano eşliği ve arkadaşlara kahve ısmarlama.</p>
+      </div>
+      <button id="splash-enter-btn" class="accent-btn rounded-2xl px-8 py-3.5 text-sm sm:text-base w-full sm:w-auto">
+        Lobiyi Aç
+      </button>
+    </div>
+  </section>
+
+  <!-- 2. GİRİŞ / LOBİ EKRANI -->
+  <section id="lobby-screen" class="fixed inset-0 z-40 hidden items-center justify-center p-4 sm:p-6 bg-slate-950/55 backdrop-blur-md overflow-y-auto">
+    <div class="glass max-w-4xl w-full rounded-[28px] p-5 sm:p-7 flex flex-col gap-6 my-auto">
+      <div class="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4">
+        <div>
+          <h2 class="text-xl sm:text-2xl font-bold">Kafe Lobisi</h2>
+          <p class="text-xs sm:text-sm text-slate-400">Hoş geldin, <span id="lobby-player-name" class="text-amber-300 font-semibold">Misafir</span> • Seviye <span id="lobby-level">1</span></p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="lobby-music-btn" class="pill rounded-xl px-3.5 py-2 text-xs font-medium">🎹 Müzik</button>
+          <button id="lobby-invite-btn" class="pill rounded-xl px-3.5 py-2 text-xs font-medium">👥 Arkadaşını Davet Et</button>
+          <button id="lobby-quick-enter-btn" class="accent-btn rounded-xl px-4 py-2 text-xs sm:text-sm">Kafeye Gir →</button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <!-- Kart 1: Oda Oluştur -->
+        <button id="lobby-create-room-card" class="glass rounded-3xl p-5 text-left flex flex-col justify-between gap-4 hover:border-amber-400/60 transition group">
+          <div class="flex flex-col gap-2">
+            <div class="w-11 h-11 rounded-2xl bg-amber-500/20 border border-amber-400/35 flex items-center justify-center text-2xl group-hover:scale-105 transition">🏠</div>
+            <h3 class="text-lg font-bold">Oda Oluştur</h3>
+            <p class="text-xs text-slate-300 leading-relaxed">Yalnız çalışma modunu seç veya oda koduyla arkadaşlarını aynı masaya davet et.</p>
+          </div>
+          <span class="text-xs font-semibold text-amber-300">Seçenekleri Aç →</span>
+        </button>
+
+        <!-- Kart 2: Karakteri Düzenle -->
+        <button id="lobby-edit-char-card" class="glass rounded-3xl p-5 text-left flex flex-col justify-between gap-4 hover:border-amber-400/60 transition group">
+          <div class="flex flex-col gap-2">
+            <div class="w-11 h-11 rounded-2xl bg-sky-500/20 border border-sky-400/35 flex items-center justify-center text-2xl group-hover:scale-105 transition">🧍</div>
+            <h3 class="text-lg font-bold">Karakteri Düzenle</h3>
+            <p class="text-xs text-slate-300 leading-relaxed">İsim, ten/saç rengi, kıyafet (Hoodie, Kazak, Gömlek, Önlük), çanta, aksesuar ve laptop LED.</p>
+          </div>
+          <span class="text-xs font-semibold text-sky-300">3D Stüdyoyu Aç →</span>
+        </button>
+
+        <!-- Kart 3: Pencere Teması -->
+        <button id="lobby-theme-card" class="glass rounded-3xl p-5 text-left flex flex-col justify-between gap-4 hover:border-amber-400/60 transition group">
+          <div class="flex flex-col gap-2">
+            <div class="w-11 h-11 rounded-2xl bg-emerald-500/20 border border-emerald-400/35 flex items-center justify-center text-2xl group-hover:scale-105 transition">🌦️</div>
+            <h3 class="text-lg font-bold">Pencere Teması</h3>
+            <p class="text-xs text-slate-300 leading-relaxed">Camdan görünen manzarayı Güneşli, Yağmurlu, Karlı veya Sonbahar olarak değiştir.</p>
+          </div>
+          <span id="lobby-theme-label" class="text-xs font-semibold text-emerald-300">Aktif: Yağmurlu</span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. KAFE HUD (ÜST BAR, ARKADAŞLAR, POMODORO) -->
+  <header id="hud-top" class="fixed top-3 left-3 right-3 z-20 hidden flex-wrap items-center justify-between gap-2 pointer-events-none">
+    <div class="glass rounded-2xl px-3 py-2 flex items-center gap-2 pointer-events-auto">
+      <button id="back-to-lobby-btn" class="pill rounded-xl px-2.5 py-1.5 text-xs font-medium">☰ Lobi</button>
+      <div class="hidden sm:block">
+        <div class="text-xs font-bold leading-tight">Kafe Odak 3D</div>
+        <div class="text-[11px] text-amber-300">Oda: <strong id="hud-room-code">SOLO-01</strong></div>
+      </div>
+      <button id="hud-room-btn" class="pill rounded-xl px-2.5 py-1.5 text-xs">🔑 Oda</button>
+    </div>
+
+    <div class="glass rounded-2xl px-2 py-1.5 hidden lg:flex items-center gap-1 pointer-events-auto">
+      <button data-cam="overview" class="cam-btn pill active rounded-xl px-3 py-1.5 text-xs font-medium">Genel</button>
+      <button data-cam="desk" class="cam-btn pill rounded-xl px-3 py-1.5 text-xs font-medium">Masam</button>
+      <button data-cam="bar" class="cam-btn pill rounded-xl px-3 py-1.5 text-xs font-medium">Kahve Barı</button>
+      <button data-cam="window" class="cam-btn pill rounded-xl px-3 py-1.5 text-xs font-medium">Pencere</button>
+    </div>
+
+    <div class="glass rounded-2xl px-2.5 py-1.5 flex items-center gap-1.5 sm:gap-2 pointer-events-auto">
+      <div class="px-2 py-1 rounded-xl bg-white/5 border border-white/10 text-xs flex items-center gap-1.5">
+        <span class="text-amber-300 font-bold" id="hud-level-badge">Lv.1</span>
+        <span class="text-slate-300 tabular-nums hidden sm:inline" id="hud-xp-badge">0 XP</span>
+      </div>
+      <div class="px-2.5 py-1 rounded-xl bg-amber-500/15 border border-amber-400/30 text-xs font-semibold text-amber-200 tabular-nums">
+        🪙 <span id="hud-coins-badge">80</span>
+      </div>
+      <div class="px-2 py-1 rounded-xl bg-white/5 border border-white/10 text-xs font-semibold tabular-nums">
+        🔥 <span id="hud-streak-badge">0</span>
+      </div>
+      <button id="hud-piano-btn" class="pill rounded-xl px-2.5 py-1.5 text-xs font-medium" title="Erik Satie - Gnossienne No.1">🎹</button>
+      <button id="hud-music-btn" class="pill rounded-xl px-2.5 py-1.5 text-xs font-medium" title="Spotify / YouTube">🎵</button>
+      <button id="hud-char-btn" class="pill rounded-xl px-2.5 py-1.5 text-xs font-medium" title="Karakteri Düzenle">🧍</button>
+      <button id="hud-weather-btn" class="pill rounded-xl px-2.5 py-1.5 text-xs font-medium" title="Pencere Teması">🌦️</button>
+    </div>
+  </header>
+
+  <aside id="hud-friends" class="fixed bottom-28 sm:bottom-4 left-3 z-20 hidden glass rounded-2xl w-64 p-3 flex-col gap-2 max-h-[38vh]">
+    <div class="flex items-center justify-between text-xs font-semibold">
+      <span>👥 Kafedekiler (<span id="friends-count">0</span>)</span>
+      <button id="toggle-friends-btn" class="text-[11px] text-slate-400 hover:text-white">Gizle</button>
+    </div>
+    <div id="friends-list" class="flex flex-col gap-1.5 overflow-y-auto pr-1"></div>
+  </aside>
+
+  <footer id="hud-timer" class="fixed bottom-3 left-1/2 -translate-x-1/2 z-20 hidden glass rounded-2xl px-4 py-2.5 flex-col sm:flex-row items-center gap-2.5 sm:gap-4 w-[94%] max-w-xl">
+    <div class="flex items-center gap-1 bg-black/30 p-1 rounded-xl border border-white/10">
+      <button data-mode="focus" class="mode-btn pill active rounded-lg px-2.5 py-1 text-[11px] font-medium">Odak</button>
+      <button data-mode="short" class="mode-btn pill rounded-lg px-2.5 py-1 text-[11px] font-medium">Kısa</button>
+      <button data-mode="long" class="mode-btn pill rounded-lg px-2.5 py-1 text-[11px] font-medium">Uzun</button>
+      <button data-mode="test" class="mode-btn pill rounded-lg px-2 py-1 text-[11px] font-medium text-amber-300">⚡10s</button>
+    </div>
+    <div class="flex items-center gap-3 flex-1 justify-center">
+      <div id="timer-readout" class="text-2xl sm:text-3xl font-bold tabular-nums leading-none">25:00</div>
+      <button id="timer-toggle-btn" class="accent-btn rounded-xl px-4 py-1.5 text-xs sm:text-sm">Başlat</button>
+      <button id="timer-reset-btn" class="pill rounded-xl px-2.5 py-1.5 text-xs">↺</button>
+    </div>
+  </footer>
+
+  <!-- MODAL A: ODA OLUŞTUR / KATIL -->
+  <div id="modal-room" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/65 backdrop-blur-sm p-4">
+    <div class="glass rounded-3xl w-full max-w-md p-5 flex flex-col gap-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-bold">Oda Oluştur & Davet Et</h3>
+        <button class="close-modal pill rounded-xl w-8 h-8 text-sm">✕</button>
+      </div>
+      <div class="grid grid-cols-2 gap-2.5">
+        <button id="mode-solo-btn" class="pill rounded-2xl p-3.5 text-left flex flex-col gap-1">
+          <span class="text-lg">🧘</span>
+          <span class="text-sm font-semibold">Yalnız Çalışma</span>
+          <span class="text-[11px] text-slate-400">Sessiz kişisel masa</span>
+        </button>
+        <button id="mode-invite-btn" class="pill active rounded-2xl p-3.5 text-left flex flex-col gap-1">
+          <span class="text-lg">🤝</span>
+          <span class="text-sm font-semibold">Arkadaşlarını Davet Et</span>
+          <span class="text-[11px] text-amber-200">Oda kodu ile bağlan</span>
+        </button>
+      </div>
+      <div class="rounded-2xl bg-white/5 border border-white/10 p-3.5 flex flex-col gap-2">
+        <div class="text-[11px] text-slate-400">Paylaşılabilir Oda Kodu</div>
+        <div class="flex items-center justify-between gap-2">
+          <span id="room-code-text" class="text-xl font-bold tracking-widest text-amber-300">KAFE-101</span>
+          <button id="copy-room-code-btn" class="pill rounded-xl px-3 py-1.5 text-xs font-semibold">Kopyala</button>
+        </div>
+      </div>
+      <div class="flex gap-2">
+        <input id="join-code-input" type="text" maxlength="12" placeholder="Arkadaşının oda kodu..." class="flex-1 bg-white/5 border border-white/15 rounded-xl px-3 py-2 text-sm uppercase focus:outline-none focus:border-amber-400" />
+        <button id="join-code-btn" class="accent-btn rounded-xl px-4 py-2 text-xs">Katıl</button>
+      </div>
+      <button id="enter-room-confirm-btn" class="accent-btn rounded-2xl py-3 text-sm">Odaya Gir</button>
+    </div>
+  </div>
+
+  <!-- MODAL B: KARAKTER & AKSESUAR STÜDYOSU -->
+  <div id="modal-char" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-sm p-3 sm:p-5">
+    <div class="glass rounded-3xl w-full max-w-4xl max-h-[92vh] overflow-y-auto p-5 flex flex-col gap-4">
+      <div class="flex items-center justify-between border-b border-white/10 pb-3">
+        <div>
+          <h3 class="text-lg font-bold">Karakter & Aksesuar Düzenleyici</h3>
+          <p class="text-xs text-slate-400">Blender esintili 3D önizleme • Sürükleyerek döndürebilirsin</p>
+        </div>
+        <button class="close-modal pill rounded-xl w-8 h-8 text-sm">✕</button>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-12 gap-4">
+        <div class="md:col-span-5 flex flex-col gap-2">
+          <canvas id="preview-canvas" class="w-full h-72 sm:h-80 rounded-2xl border border-white/15 bg-slate-900/70"></canvas>
+          <div class="flex items-center justify-between text-[11px] text-slate-400 px-1">
+            <span>360° Döndürme Aktif</span>
+            <button id="preview-reset-rot-btn" class="underline hover:text-white">Sıfırla</button>
+          </div>
+        </div>
+
+        <div class="md:col-span-7 flex flex-col gap-3 text-xs">
+          <div>
+            <label class="text-slate-300 block mb-1">Karakter İsmi</label>
+            <input id="char-name-input" type="text" maxlength="18" class="w-full bg-white/5 border border-white/15 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-amber-400" />
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="text-slate-300 block mb-1">Kıyafet</label>
+              <select id="char-outfit-select" class="w-full bg-slate-900 border border-white/15 rounded-xl px-3 py-2 text-sm">
+                <option value="hoodie">Hoodie</option>
+                <option value="sweater">Kazak</option>
+                <option value="shirt">Gömlek</option>
+                <option value="apron">Barista Önlüğü</option>
+              </select>
+            </div>
+            <div>
+              <label class="text-slate-300 block mb-1">Saç Stili</label>
+              <select id="char-hair-select" class="w-full bg-slate-900 border border-white/15 rounded-xl px-3 py-2 text-sm">
+                <option value="short">Kısa Katmanlı</option>
+                <option value="bob">Küt / Bob</option>
+                <option value="bun">Topuz</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2">
+            <label class="flex flex-col gap-1 bg-white/5 p-2 rounded-xl border border-white/10">
+              <span class="text-[11px] text-slate-400">Ten Rengi</span>
+              <input id="char-skin-color" type="color" class="w-full h-7 rounded bg-transparent cursor-pointer" />
+            </label>
+            <label class="flex flex-col gap-1 bg-white/5 p-2 rounded-xl border border-white/10">
+              <span class="text-[11px] text-slate-400">Saç & Kıyafet</span>
+              <input id="char-outfit-color" type="color" class="w-full h-7 rounded bg-transparent cursor-pointer" />
+            </label>
+            <label class="flex flex-col gap-1 bg-white/5 p-2 rounded-xl border border-white/10">
+              <span class="text-[11px] text-slate-400">Laptop LED</span>
+              <input id="char-laptop-color" type="color" class="w-full h-7 rounded bg-transparent cursor-pointer" />
+            </label>
+          </div>
+
+          <div>
+            <div class="text-slate-300 mb-1.5">Aksesuarlar & Çantalar</div>
+            <div class="flex flex-wrap gap-2">
+              <button data-acc="backpack" class="acc-btn pill rounded-xl px-3 py-1.5">🎒 Sırt Çantası</button>
+              <button data-acc="headphones" class="acc-btn pill rounded-xl px-3 py-1.5">🎧 Kulaklık</button>
+              <button data-acc="glasses" class="acc-btn pill rounded-xl px-3 py-1.5">👓 Gözlük</button>
+              <button data-acc="beanie" class="acc-btn pill rounded-xl px-3 py-1.5">🧢 Bere</button>
+              <button data-acc="scarf" class="acc-btn pill rounded-xl px-3 py-1.5">🧣 Atkı</button>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/10">
+            <div class="flex gap-2">
+              <button id="export-save-btn" class="pill rounded-xl px-3 py-2">JSON Dışa Aktar</button>
+              <label class="pill rounded-xl px-3 py-2 cursor-pointer">
+                JSON İçe Aktar
+                <input id="import-save-input" type="file" accept="application/json" class="hidden" />
+              </label>
+            </div>
+            <button id="save-char-btn" class="accent-btn rounded-xl px-5 py-2.5 text-sm">Kaydet ve Uygula</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL C: PENCERE TEMASI -->
+  <div id="modal-weather" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/65 backdrop-blur-sm p-4">
+    <div class="glass rounded-3xl w-full max-w-md p-5 flex flex-col gap-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-bold">Pencere Teması</h3>
+        <button class="close-modal pill rounded-xl w-8 h-8 text-sm">✕</button>
+      </div>
+      <div class="grid grid-cols-2 gap-2.5">
+        <button data-weather="sunny" class="weather-btn pill rounded-2xl p-3.5 text-left">☀️ <strong>Güneşli</strong><div class="text-[11px] text-slate-400">Açık gökyüzü, altın ışık</div></button>
+        <button data-weather="rainy" class="weather-btn pill rounded-2xl p-3.5 text-left">🌧️ <strong>Yağmurlu</strong><div class="text-[11px] text-slate-400">Gece yağmuru, sıcak ampul</div></button>
+        <button data-weather="snowy" class="weather-btn pill rounded-2xl p-3.5 text-left">❄️ <strong>Karlı</strong><div class="text-[11px] text-slate-400">Süzülen kar taneleri</div></button>
+        <button data-weather="autumn" class="weather-btn pill rounded-2xl p-3.5 text-left">🍂 <strong>Sonbahar</strong><div class="text-[11px] text-slate-400">Turuncu yapraklar, loş ışık</div></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL E: BARISTA MENÜSÜ -->
+  <div id="modal-coffee-menu" class="fixed inset-0 z-[55] hidden items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+    <div class="glass rounded-[26px] w-full max-w-lg p-5 flex flex-col gap-4">
+      <div class="flex items-center justify-between border-b border-white/10 pb-3">
+        <div>
+          <h3 class="text-lg font-bold">Barista Menüsü</h3>
+          <p class="text-xs text-slate-400">Siparişini seç; kahven yaklaşık 2 dakika içinde masana gelecek.</p>
+        </div>
+        <button class="close-modal pill rounded-xl w-8 h-8 text-sm">✕</button>
+      </div>
+      <div id="coffee-menu-grid" class="grid grid-cols-2 gap-3"></div>
+    </div>
+  </div>
+
+  <!-- MODAL F: LAPTOP -->
+  <div id="modal-laptop" class="fixed inset-0 z-[55] hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+    <div class="glass rounded-3xl w-full max-w-2xl max-h-[90vh] overflow-y-auto p-5 flex flex-col gap-4">
+      <div class="flex items-center justify-between border-b border-white/10 pb-3">
+        <div>
+          <h3 class="text-lg font-bold">💻 Çalışma Laptop'ı</h3>
+          <p class="text-xs text-slate-400">Google'da ara veya arkadaşına not ve dosya gönder.</p>
+        </div>
+        <button id="close-laptop-btn" class="pill rounded-xl w-8 h-8 text-sm">✕</button>
+      </div>
+      <form id="google-search-form" class="rounded-2xl bg-white/5 border border-white/10 p-3 flex gap-2">
+        <input id="google-search-input" type="search" placeholder="Google'da ara..." class="flex-1 min-w-0 bg-slate-950/70 border border-white/15 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-sky-400" />
+        <button class="accent-btn rounded-xl px-4 py-2 text-xs font-semibold">Google'da Ara</button>
+      </form>
+      <section class="rounded-2xl bg-white/5 border border-white/10 p-4 flex flex-col gap-3">
+        <div>
+          <h4 class="text-sm font-bold">Arkadaşa Not / Dosya Gönder</h4>
+          <p class="text-[11px] text-slate-400 mt-1">Önce arkadaşını seç, sonra dosyanı ekle. Dosyalar aynı oda kodunda çevrimiçi olan kişiye iletilir (en fazla 10 MB).</p>
+        </div>
+        <label class="text-xs text-slate-300 flex flex-col gap-1">
+          1. Arkadaşını seç
+          <select id="file-recipient-select" class="bg-slate-950 border border-white/15 rounded-xl px-3 py-2 text-sm">
+            <option value="">Önce odaya bağlı bir arkadaş bulunsun</option>
+          </select>
+        </label>
+        <label class="text-xs text-slate-300 flex flex-col gap-1">
+          2. Göndereceğin dosyayı seç
+          <input id="file-to-send" type="file" disabled class="block w-full text-xs text-slate-300 file:mr-3 file:rounded-lg file:border-0 file:bg-sky-500/20 file:px-3 file:py-2 file:text-sky-100 disabled:opacity-40" />
+        </label>
+        <input id="file-note-input" type="text" maxlength="160" placeholder="Kısa not (isteğe bağlı)" class="bg-slate-950/70 border border-white/15 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-sky-400" />
+        <div class="flex items-center justify-between gap-3">
+          <span id="file-send-status" class="text-[11px] text-slate-400">Arkadaşınla aynı oda kodunda çevrimiçi olun.</span>
+          <button id="send-file-btn" type="button" disabled class="accent-btn rounded-xl px-4 py-2 text-xs font-semibold disabled:opacity-40 disabled:cursor-not-allowed">3. Gönder</button>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <!-- MODAL D: MÜZİK (GNOSIENNE NO.1 + SPOTIFY / YOUTUBE) -->
+  <div id="modal-music" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+    <div class="glass rounded-3xl w-full max-w-lg p-5 flex flex-col gap-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 class="text-lg font-bold">Müzik & Atmosfer</h3>
+          <p class="text-xs text-slate-400">Erik Satie — Gnossienne No.1 (Keçe Piyano) veya Spotify / YouTube</p>
+        </div>
+        <button class="close-modal pill rounded-xl w-8 h-8 text-sm">✕</button>
+      </div>
+
+      <div class="rounded-2xl bg-white/5 border border-white/10 p-3.5 flex flex-col gap-2.5">
+        <div class="flex items-center justify-between">
+          <div>
+            <div class="text-sm font-semibold">Erik Satie — Gnossienne No.1</div>
+            <div class="text-[11px] text-slate-400">Çevrimdışı Web Audio API Keçe Piyano</div>
+          </div>
+          <button id="piano-toggle-btn" class="accent-btn rounded-xl px-4 py-2 text-xs">Çal</button>
+        </div>
+        <div class="flex items-center gap-2 text-xs text-slate-300">
+          <span>Ses</span>
+          <input id="piano-volume-slider" type="range" min="0" max="1" step="0.02" value="0.55" class="flex-1 accent-amber-400" />
+        </div>
+      </div>
+
+      <div class="flex flex-col gap-2">
+        <label class="text-xs text-slate-300">Spotify veya YouTube Bağlantısı / ID</label>
+        <div class="flex gap-2">
+          <input id="music-url-input" type="text" placeholder="https://open.spotify.com/track/... veya YouTube linki" class="flex-1 bg-white/5 border border-white/15 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-amber-400" />
+          <button id="music-embed-btn" class="pill rounded-xl px-4 py-2 text-xs font-semibold">Bağla</button>
+        </div>
+        <div id="music-embed-container" class="rounded-2xl overflow-hidden border border-white/10 bg-black/40 min-h-[152px] flex items-center justify-center text-xs text-slate-400">
+          Henüz harici müzik bağlı değil.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Three.js Güvenli Yükleyici (cdnjs -> unpkg fallback) -->
+  <script>
+    (function loadThreeStack() {
+      const sources = [
+        {
+          three: 'https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js',
+          orbit: 'https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js'
+        },
+        {
+          three: 'https://unpkg.com/three@0.128.0/build/three.min.js',
+          orbit: 'https://unpkg.com/three@0.128.0/examples/js/controls/OrbitControls.js'
+        },
+        {
+          three: 'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js',
+          orbit: 'https://unpkg.com/three@0.128.0/examples/js/controls/OrbitControls.js'
+        }
+      ];
+
+      function showFatal(msg) {
+        const scr = document.getElementById('fatal-error-screen');
+        const det = document.getElementById('fatal-error-detail');
+        if (det) det.textContent = msg;
+        if (scr) { scr.classList.remove('hidden'); scr.classList.add('flex'); }
+      }
+
+      function loadScript(src) {
+        return new Promise((resolve, reject) => {
+          const s = document.createElement('script');
+          s.src = src;
+          s.async = false;
+          s.onload = () => resolve();
+          s.onerror = () => reject(new Error('Yüklenemedi: ' + src));
+          document.head.appendChild(s);
+        });
+      }
+
+      async function boot() {
+        let loaded = false;
+        for (const pair of sources) {
+          try {
+            if (!window.THREE) await loadScript(pair.three);
+            if (window.THREE && !THREE.OrbitControls) await loadScript(pair.orbit);
+            if (window.THREE) { loaded = true; break; }
+          } catch (_) { /* sonraki CDN'i dene */ }
+        }
+
+        if (!loaded) {
+          showFatal('Three.js kütüphanesi CDN üzerinden yüklenemedi. İnternet bağlantını kontrol et.');
+          return;
+        }
+
+        const testCanvas = document.createElement('canvas');
+        const gl = testCanvas.getContext('webgl2') || testCanvas.getContext('webgl');
+        if (!gl) {
+          showFatal('Tarayıcınızda WebGL desteklenmiyor veya devre dışı bırakılmış.');
+          return;
+        }
+
+        if (!THREE.OrbitControls) {
+          THREE.OrbitControls = function (camera, domElement) {
+            const state = {
+              target: new THREE.Vector3(),
+              enableDamping: false,
+              minDistance: 0,
+              maxDistance: Infinity,
+              maxPolarAngle: Math.PI,
+              listeners: {}
+            };
+            let dragging = false, lastX = 0, lastY = 0;
+            domElement.addEventListener('pointerdown', (event) => {
+              dragging = true; lastX = event.clientX; lastY = event.clientY;
+              domElement.setPointerCapture?.(event.pointerId);
+              Object.values(state.listeners.start || {}).forEach(fn => fn());
+            });
+            domElement.addEventListener('pointermove', (event) => {
+              if (!dragging) return;
+              const dx = event.clientX - lastX;
+              const dy = event.clientY - lastY;
+              lastX = event.clientX; lastY = event.clientY;
+              const offset = camera.position.clone().sub(state.target);
+              const spherical = new THREE.Spherical().setFromVector3(offset);
+              spherical.theta -= dx * 0.005;
+              spherical.phi = Math.max(0.05, Math.min(state.maxPolarAngle, spherical.phi + dy * 0.005));
+              spherical.radius = Math.max(state.minDistance, Math.min(state.maxDistance, spherical.radius));
+              camera.position.copy(state.target).add(new THREE.Vector3().setFromSpherical(spherical));
+              camera.lookAt(state.target);
+            });
+            domElement.addEventListener('pointerup', () => { dragging = false; });
+            state.addEventListener = (name, fn) => { (state.listeners[name] ||= []).push(fn); };
+            state.update = () => {};
+            return state;
+          };
+        }
+
+        initCafeOdakApp();
+      }
+
+      window.addEventListener('DOMContentLoaded', boot);
+    })();
+  </script>
+
+  <script>
+    function initCafeOdakApp() {
+      'use strict';
+
+      /* =====================================================================
+       * 1. DURUM, SABİTLER & KAYIT
+       * ===================================================================== */
+      const STORAGE_KEY = 'kafe_odak_3d_v3';
+
+      const MODES = {
+        focus: { label: 'Odak', duration: 25 * 60, isFocus: true, xp: 100, coins: 25 },
+        short: { label: 'Kısa Mola', duration: 5 * 60, isFocus: false, xp: 15, coins: 5 },
+        long:  { label: 'Uzun Mola', duration: 15 * 60, isFocus: false, xp: 25, coins: 10 },
+        test:  { label: 'Test', duration: 10, isFocus: true, xp: 110, coins: 35 }
+      };
+
+      const WEATHER_CONFIG = {
+        sunny:  { label: 'Güneşli',  sky: 0x3b6ea5, fog: 0x5b82a6, ambient: 0xdbeafe, sun: 0xfff3c4, sunInt: 1.45, bulbInt: 0.9,  treeColor: 0x3d9970, particleColor: 0xfffbeb, mode: 'none' },
+        rainy:  { label: 'Yağmurlu', sky: 0x0b1220, fog: 0x0e1626, ambient: 0x526488, sun: 0xffb36b, sunInt: 0.65, bulbInt: 1.65, treeColor: 0x24473d, particleColor: 0x93c5fd, mode: 'rain' },
+        snowy:  { label: 'Karlı',    sky: 0x27384e, fog: 0x374c66, ambient: 0xcbd5e1, sun: 0xe0f2fe, sunInt: 1.15, bulbInt: 1.35, treeColor: 0xdbeafe, particleColor: 0xffffff, mode: 'snow' },
+        autumn: { label: 'Sonbahar', sky: 0x4c281d, fog: 0x3d2219, ambient: 0xb97a56, sun: 0xff9e44, sunInt: 1.1,  bulbInt: 1.5,  treeColor: 0xd97706, particleColor: 0xf59e0b, mode: 'leaves' }
+      };
+
+      const COFFEE_MENU = [
+        { id: 'espresso', name: 'Espresso',   cost: 15, xp: 25, cupColor: 0xf8fafc, liquid: 0x2c160d, icon: '☕' },
+        { id: 'latte',    name: 'Latte',      cost: 25, xp: 35, cupColor: 0xfef3c7, liquid: 0xb98252, icon: '🥛' },
+        { id: 'mocha',    name: 'Iced Mocha', cost: 35, xp: 50, cupColor: 0xdbeafe, liquid: 0x451a03, icon: '🧊' },
+        { id: 'tea',      name: 'Çay',        cost: 10, xp: 15, cupColor: 0xfde68a, liquid: 0x991b1b, icon: '🍵' }
+      ];
+
+      const SEATS = [
+        { id: 0, seatPos: [-2.6, 0, 2.25],  rotY: 0 },
+        { id: 1, seatPos: [-2.6, 0, 0.15],  rotY: Math.PI },
+        { id: 2, seatPos: [2.6, 0, 2.25],   rotY: 0 },
+        { id: 3, seatPos: [2.6, 0, 0.15],   rotY: Math.PI },
+        { id: 4, seatPos: [-1.05, 0, 3.4],  rotY: Math.PI / 2 },
+        { id: 5, seatPos: [1.05, 0, 3.4],   rotY: -Math.PI / 2 }
+      ];
+
+      const CAMERA_PRESETS = {
+        overview: { pos: new THREE.Vector3(0, 6.8, 10.8), target: new THREE.Vector3(0, 1.0, -0.5) },
+        desk:     { pos: new THREE.Vector3(-1.3, 3.4, 4.3), target: new THREE.Vector3(-2.6, 1.15, 1.2) },
+        bar:      { pos: new THREE.Vector3(0, 3.3, -0.2), target: new THREE.Vector3(0, 1.4, -5.0) },
+        window:   { pos: new THREE.Vector3(4.2, 3.1, 3.1), target: new THREE.Vector3(-6.8, 2.1, -1.2) }
+      };
+
+      const defaultProfile = () => ({
+        userId: 'u_' + Math.random().toString(36).slice(2, 9),
+        name: 'Misafir',
+        skinColor: '#f1c27d',
+        outfitColor: '#d97706',
+        laptopColor: '#38bdf8',
+        outfit: 'hoodie',
+        hairStyle: 'short',
+        accessories: { backpack: true, headphones: true, glasses: false, beanie: false, scarf: false },
+        seatId: 0,
+        roomMode: 'invite',
+        roomCode: 'KAFE-101',
+        weather: 'rainy',
+        xp: 20,
+        level: 1,
+        coins: 80,
+        streak: 0,
+        totalMinutes: 0
+      });
+
+      function loadProfile() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return defaultProfile();
+          const parsed = JSON.parse(raw);
+          return { ...defaultProfile(), ...parsed, accessories: { ...defaultProfile().accessories, ...(parsed.accessories || {}) } };
+        } catch {
+          return defaultProfile();
+        }
+      }
+
+      let profile = loadProfile();
+      const inviteRoomCode = new URLSearchParams(window.location.search).get('room');
+      if (inviteRoomCode && /^[a-z0-9-]{3,24}$/i.test(inviteRoomCode)) {
+        profile.roomMode = 'invite';
+        profile.roomCode = inviteRoomCode.toUpperCase();
+        saveProfile();
+      }
+      function saveProfile() {
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(profile)); } catch (_) {}
+      }
+
+      function toast(msg, tone = 'amber') {
+        const root = document.getElementById('toast-root');
+        const el = document.createElement('div');
+        const cls = tone === 'success' ? 'border-emerald-400/50 bg-emerald-950/85 text-emerald-100'
+                  : tone === 'error'   ? 'border-rose-400/50 bg-rose-950/85 text-rose-100'
+                  : 'border-amber-400/50 bg-slate-900/90 text-amber-100';
+        el.className = `pointer-events-auto border ${cls} backdrop-blur-xl rounded-2xl px-4 py-2.5 text-xs sm:text-sm font-medium shadow-2xl text-center`;
+        el.textContent = msg;
+        root.appendChild(el);
+        setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity 0.3s'; setTimeout(() => el.remove(), 320); }, 3100);
+      }
+
+      function xpNeeded(lvl) { return 100 + lvl * 50; }
+      function fmtTime(sec) {
+        const s = Math.max(0, Math.ceil(sec));
+        return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+      }
+
+      /* =====================================================================
+       * 2. PROSEDÜREL DOKULAR (BLENDER/FABRIC BUMP & KNIT)
+       * ===================================================================== */
+      function createFabricBumpTexture() {
+        const c = document.createElement('canvas');
+        c.width = 128; c.height = 128;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#808080';
+        ctx.fillRect(0, 0, 128, 128);
+        for (let y = 0; y < 128; y += 4) {
+          for (let x = 0; x < 128; x += 4) {
+            const v = ((x + y) % 8 === 0) ? 165 : 105;
+            ctx.fillStyle = `rgb(${v},${v},${v})`;
+            ctx.fillRect(x, y, 3, 2);
+          }
+        }
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(4, 4);
+        return tex;
+      }
+      const fabricBump = createFabricBumpTexture();
+
+      /* =====================================================================
+       * 3. HEYKELSi BLENDER/PIXAR TARZI 3D KARAKTER İNŞAATI
+       * ===================================================================== */
+      function buildSculptedCharacter(cfg) {
+        const root = new THREE.Group();
+
+        const skinMat = new THREE.MeshPhysicalMaterial({
+          color: new THREE.Color(cfg.skinColor || '#f1c27d'),
+          roughness: 0.56
+        });
+
+        const outfitColor = new THREE.Color(cfg.outfitColor || '#d97706');
+        const outfitMat = new THREE.MeshPhysicalMaterial({
+          color: outfitColor,
+          bumpMap: fabricBump,
+          bumpScale: 0.015,
+          roughness: cfg.outfit === 'shirt' ? 0.45 : 0.78,
+          clearcoat: cfg.outfit === 'shirt' ? 0.15 : 0.0
+        });
+
+        const darkTrimMat = new THREE.MeshStandardMaterial({
+          color: 0x1e2430,
+          roughness: 0.6,
+          metalness: 0.2
+        });
+
+        // LatheGeometry ile organik kavisli gövde (bel -> kalça -> omuz -> yaka)
+        const torsoPoints = [
+          new THREE.Vector2(0.001, 0.48),
+          new THREE.Vector2(0.24,  0.50),
+          new THREE.Vector2(0.26,  0.65),
+          new THREE.Vector2(0.21,  0.84),
+          new THREE.Vector2(0.29,  1.06),
+          new THREE.Vector2(0.22,  1.18),
+          new THREE.Vector2(0.11,  1.24),
+          new THREE.Vector2(0.001, 1.25)
+        ];
+        const torsoGeo = new THREE.LatheGeometry(torsoPoints, 28);
+        const torso = new THREE.Mesh(torsoGeo, outfitMat);
+        torso.castShadow = true;
+        torso.receiveShadow = true;
+        root.add(torso);
+
+        // Kıyafet katman detayları
+        if (cfg.outfit === 'hoodie') {
+          const hood = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.055, 12, 24, Math.PI * 1.45), outfitMat);
+          hood.position.set(0, 1.19, 0.04);
+          hood.rotation.x = Math.PI * 0.45;
+          root.add(hood);
+        } else if (cfg.outfit === 'apron') {
+          const apron = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.27, 0.56, 18, 1, false, -Math.PI * 0.55, Math.PI * 1.1), darkTrimMat);
+          apron.position.set(0, 0.78, 0.02);
+          root.add(apron);
+        } else if (cfg.outfit === 'shirt') {
+          const collar = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.022, 10, 20), new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.5 }));
+          collar.rotation.x = Math.PI / 2;
+          collar.position.set(0, 1.22, 0);
+          root.add(collar);
+        }
+
+        // Boyun
+        const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.09, 0.14, 16), skinMat);
+        neck.position.set(0, 1.27, 0);
+        root.add(neck);
+
+        // Kafa grubu (heykelsi çene/yanak oranlarıyla)
+        const headGroup = new THREE.Group();
+        headGroup.position.set(0, 1.46, 0.01);
+        const headGeo = new THREE.SphereGeometry(0.21, 28, 24);
+        headGeo.scale(0.94, 1.07, 0.98);
+        const head = new THREE.Mesh(headGeo, skinMat);
+        head.castShadow = true;
+        headGroup.add(head);
+
+        // Burun
+        const nose = new THREE.Mesh(new THREE.ConeGeometry(0.032, 0.085, 10), skinMat);
+        nose.rotation.x = -Math.PI * 0.42;
+        nose.position.set(0, -0.01, -0.215);
+        headGroup.add(nose);
+
+        // Kulaklar
+        [-0.2, 0.2].forEach(ex => {
+          const ear = new THREE.Mesh(new THREE.SphereGeometry(0.042, 12, 12), skinMat);
+          ear.scale.set(0.55, 1.1, 0.8);
+          ear.position.set(ex, -0.01, -0.01);
+          headGroup.add(ear);
+        });
+
+        // Gözler, kaşlar ve göz kapakları (blink animasyonu için)
+        const eyeWhiteMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+        const irisMat = new THREE.MeshBasicMaterial({ color: 0x1e293b });
+        const eyelids = [];
+        [-0.072, 0.072].forEach(ox => {
+          const eyeBall = new THREE.Mesh(new THREE.SphereGeometry(0.032, 12, 12), eyeWhiteMat);
+          eyeBall.position.set(ox, 0.032, -0.185);
+          headGroup.add(eyeBall);
+
+          const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.018, 10, 10), irisMat);
+          pupil.position.set(ox, 0.032, -0.21);
+          headGroup.add(pupil);
+
+          const brow = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.016, 0.025), darkTrimMat);
+          brow.position.set(ox, 0.082, -0.195);
+          headGroup.add(brow);
+
+          const lid = new THREE.Mesh(new THREE.SphereGeometry(0.035, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.45), skinMat);
+          lid.position.set(ox, 0.036, -0.186);
+          lid.scale.set(1, 0.08, 1);
+          headGroup.add(lid);
+          eyelids.push(lid);
+        });
+
+        // Dudak çizgisi
+        const lip = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.014, 0.02), new THREE.MeshStandardMaterial({ color: 0xb4655c, roughness: 0.6 }));
+        lip.position.set(0, -0.095, -0.198);
+        headGroup.add(lip);
+
+        // Saç stilleri
+        const hairMat = new THREE.MeshPhysicalMaterial({
+          color: outfitColor.clone().multiplyScalar(0.42),
+          roughness: 0.65,
+          clearcoat: 0.25
+        });
+        if (cfg.hairStyle === 'bun') {
+          const cap = new THREE.Mesh(new THREE.SphereGeometry(0.222, 22, 18, 0, Math.PI * 2, 0, Math.PI * 0.62), hairMat);
+          cap.position.set(0, 0.025, 0.015);
+          cap.rotation.x = 0.25;
+          headGroup.add(cap);
+          const bun = new THREE.Mesh(new THREE.SphereGeometry(0.085, 16, 16), hairMat);
+          bun.position.set(0, 0.22, 0.12);
+          headGroup.add(bun);
+        } else if (cfg.hairStyle === 'bob') {
+          const bob = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.245, 0.28, 20, 1, true), hairMat);
+          bob.position.set(0, 0.01, 0.03);
+          headGroup.add(bob);
+          const top = new THREE.Mesh(new THREE.SphereGeometry(0.22, 20, 16, 0, Math.PI * 2, 0, Math.PI * 0.55), hairMat);
+          top.position.set(0, 0.04, 0.01);
+          headGroup.add(top);
+        } else {
+          const shortHair = new THREE.Mesh(new THREE.SphereGeometry(0.222, 22, 18, 0, Math.PI * 2, 0, Math.PI * 0.6), hairMat);
+          shortHair.position.set(0, 0.03, 0.015);
+          shortHair.rotation.x = 0.2;
+          headGroup.add(shortHair);
+        }
+
+        // Aksesuarlar: Gözlük, Bere, Kulaklık
+        const acc = cfg.accessories || {};
+        if (acc.glasses) {
+          const glassMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.7, roughness: 0.2 });
+          [-0.072, 0.072].forEach(gx => {
+            const rim = new THREE.Mesh(new THREE.TorusGeometry(0.042, 0.007, 8, 18), glassMat);
+            rim.position.set(gx, 0.032, -0.215);
+            headGroup.add(rim);
+          });
+          const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.008, 0.01), glassMat);
+          bridge.position.set(0, 0.032, -0.215);
+          headGroup.add(bridge);
+        }
+        if (acc.beanie) {
+          const beanie = new THREE.Mesh(new THREE.SphereGeometry(0.228, 20, 16, 0, Math.PI * 2, 0, Math.PI * 0.58), new THREE.MeshStandardMaterial({ color: 0x334155, bumpMap: fabricBump, bumpScale: 0.02, roughness: 0.9 }));
+          beanie.position.set(0, 0.055, 0.01);
+          headGroup.add(beanie);
+        }
+        if (acc.headphones) {
+          const curve = new THREE.CatmullRomCurve3([
+            new THREE.Vector3(-0.22, 0.01, 0),
+            new THREE.Vector3(-0.18, 0.24, 0),
+            new THREE.Vector3(0, 0.30, 0),
+            new THREE.Vector3(0.18, 0.24, 0),
+            new THREE.Vector3(0.22, 0.01, 0)
+          ]);
+          const band = new THREE.Mesh(new THREE.TubeGeometry(curve, 24, 0.022, 10, false), darkTrimMat);
+          headGroup.add(band);
+          [-0.225, 0.225].forEach(cx => {
+            const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.068, 0.045, 16), new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.4 }));
+            cup.rotation.z = Math.PI / 2;
+            cup.position.set(cx, 0.01, 0);
+            headGroup.add(cup);
+          });
+        }
+
+        root.add(headGroup);
+
+        // Atkı
+        if (acc.scarf) {
+          const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.048, 12, 24), new THREE.MeshStandardMaterial({ color: 0xe11d48, bumpMap: fabricBump, bumpScale: 0.015, roughness: 0.85 }));
+          scarf.rotation.x = Math.PI / 2.2;
+          scarf.position.set(0, 1.21, 0);
+          root.add(scarf);
+        }
+
+        // Sırt Çantası
+        if (acc.backpack) {
+          const bagMat = new THREE.MeshStandardMaterial({ color: 0x5c4033, bumpMap: fabricBump, bumpScale: 0.015, roughness: 0.78 });
+          const bag = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.4, 0.16), bagMat);
+          bag.position.set(0, 0.96, 0.23);
+          bag.castShadow = true;
+          root.add(bag);
+        }
+
+        // Eklemli Kollar (Omuz -> Dirsek -> Bilek/El)
+        function createCapsuleGeometry(radius, length, radialSegments = 12, capSegments = 8) {
+          if (typeof THREE.CapsuleGeometry === 'function') {
+            return new THREE.CapsuleGeometry(radius, length, capSegments, radialSegments);
+          }
+          const halfLen = length * 0.5;
+          const pts = [];
+          for (let i = 0; i <= capSegments; i++) {
+            const theta = (i / capSegments) * Math.PI * 0.5;
+            pts.push(new THREE.Vector2(Math.max(0.001, Math.cos(theta) * radius), halfLen + Math.sin(theta) * radius));
+          }
+          for (let i = capSegments; i >= 0; i--) {
+            const theta = (i / capSegments) * Math.PI * 0.5;
+            pts.push(new THREE.Vector2(Math.max(0.001, Math.cos(theta) * radius), -halfLen - Math.sin(theta) * radius));
+          }
+          return new THREE.LatheGeometry(pts, radialSegments);
+        }
+
+        function buildArm(side) {
+          const shoulder = new THREE.Group();
+          shoulder.position.set(side * 0.28, 1.11, 0);
+          const upper = new THREE.Mesh(createCapsuleGeometry(0.062, 0.24, 10, 6), outfitMat);
+          upper.position.set(0, -0.16, 0);
+          upper.castShadow = true;
+          shoulder.add(upper);
+
+          const elbow = new THREE.Group();
+          elbow.position.set(0, -0.32, 0);
+          elbow.rotation.x = -0.95;
+          const fore = new THREE.Mesh(createCapsuleGeometry(0.052, 0.22, 10, 6), skinMat);
+          fore.position.set(0, -0.14, -0.04);
+          fore.rotation.x = 0.25;
+          elbow.add(fore);
+
+          const hand = new THREE.Mesh(new THREE.SphereGeometry(0.058, 12, 12), skinMat);
+          hand.position.set(0, -0.26, -0.14);
+          elbow.add(hand);
+
+          shoulder.add(elbow);
+          root.add(shoulder);
+          return { shoulder, elbow };
+        }
+
+        const leftArm = buildArm(-1);
+        const rightArm = buildArm(1);
+
+        return { root, headGroup, eyelids, leftArm, rightArm };
+      }
+
+      /* =====================================================================
+       * 4. CANLI 3D KARAKTER STÜDYOSU ÖNİZLEMESİ
+       * ===================================================================== */
+      let previewRenderer, previewScene, previewCamera, previewRig, previewDrag = false, previewLastX = 0, previewRotY = 0.4;
+
+      function initPreviewStudio() {
+        const canvas = document.getElementById('preview-canvas');
+        previewScene = new THREE.Scene();
+        previewScene.background = new THREE.Color(0x0f172a);
+        previewCamera = new THREE.PerspectiveCamera(38, canvas.clientWidth / Math.max(1, canvas.clientHeight), 0.1, 30);
+        previewCamera.position.set(0, 1.38, 3.3);
+        previewCamera.lookAt(0, 1.12, 0);
+
+        previewRenderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+        previewRenderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        previewRenderer.setSize(canvas.clientWidth, canvas.clientHeight, false);
+
+        const hemi = new THREE.HemisphereLight(0xfff1d6, 0x1e293b, 1.35);
+        previewScene.add(hemi);
+        const key = new THREE.DirectionalLight(0xffd29d, 1.4);
+        key.position.set(2.5, 4, 3);
+        previewScene.add(key);
+
+        const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.9, 0.08, 32), new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6 }));
+        disc.position.y = 0.35;
+        previewScene.add(disc);
+
+        rebuildPreviewCharacter(profile);
+
+        canvas.addEventListener('pointerdown', (e) => { previewDrag = true; previewLastX = e.clientX; });
+        window.addEventListener('pointerup', () => { previewDrag = false; });
+        window.addEventListener('pointermove', (e) => {
+          if (!previewDrag) return;
+          previewRotY += (e.clientX - previewLastX) * 0.012;
+          previewLastX = e.clientX;
+        });
+      }
+
+      function rebuildPreviewCharacter(cfg) {
+        if (!previewScene) return;
+        if (previewRig) previewScene.remove(previewRig.root);
+        previewRig = buildSculptedCharacter(cfg);
+        previewRig.root.position.set(0, 0.15, 0);
+        previewRig.root.rotation.y = previewRotY;
+        previewScene.add(previewRig.root);
+      }
+
+      /* =====================================================================
+       * 5. ANA 3D KAFE SAHNESİ
+       * ===================================================================== */
+      const cafeCanvas = document.getElementById('cafe-canvas');
+      const scene = new THREE.Scene();
+      const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 120);
+      camera.position.copy(CAMERA_PRESETS.overview.pos);
+
+      const renderer = new THREE.WebGLRenderer({ canvas: cafeCanvas, antialias: true, powerPreference: 'high-performance' });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, window.matchMedia('(pointer: coarse)').matches ? 1.5 : 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.08;
+
+      const controls = new THREE.OrbitControls(camera, cafeCanvas);
+      controls.target.copy(CAMERA_PRESETS.overview.target);
+      controls.enableDamping = true;
+      controls.minDistance = 2.5;
+      controls.maxDistance = 16;
+      controls.maxPolarAngle = Math.PI / 2 - 0.05;
+
+      let camGoal = null;
+      controls.addEventListener('start', () => { camGoal = null; });
+
+      const ambientLight = new THREE.AmbientLight(0x526488, 0.95);
+      scene.add(ambientLight);
+      const sunLight = new THREE.DirectionalLight(0xffb36b, 0.9);
+      sunLight.position.set(-11, 8, -3);
+      sunLight.castShadow = true;
+      scene.add(sunLight);
+
+      const bulbLights = [];
+      const woodMat = new THREE.MeshStandardMaterial({ color: 0x5c3c24, roughness: 0.65 });
+      const darkMetal = new THREE.MeshStandardMaterial({ color: 0x1f242d, metalness: 0.7, roughness: 0.35 });
+
+      // Zemin & Duvarlar
+      const floorRoughnessMap = createSurfaceCanvasMap('#b0b0b0', 70, 256, 256);
+      const floor = new THREE.Mesh(
+        new THREE.BoxGeometry(15, 0.2, 13),
+        new THREE.MeshPhysicalMaterial({
+          color: 0x432c1d,
+          roughness: 0.78,
+          roughnessMap: floorRoughnessMap,
+          metalnessMap: createSurfaceCanvasMap('#202020', 35, 128, 128),
+          clearcoat: 0.15,
+          clearcoatRoughness: 0.35
+        })
+      );
+      floor.position.set(0, -0.1, 0);
+      floor.receiveShadow = true;
+      scene.add(floor);
+
+      // Cam cepheler
+      function createSurfaceCanvasMap(base, variation, width = 128, height = 128) {
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = base;
+        ctx.fillRect(0, 0, width, height);
+        for (let y = 0; y < height; y += 2) {
+          for (let x = 0; x < width; x += 2) {
+            const value = Math.floor(128 + (Math.random() - 0.5) * variation);
+            ctx.fillStyle = `rgb(${value},${value},${value})`;
+            ctx.fillRect(x, y, 2, 2);
+          }
+        }
+        const texture = new THREE.CanvasTexture(canvas);
+        texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+        texture.repeat.set(4, 4);
+        texture.minFilter = THREE.LinearMipmapLinearFilter;
+        return texture;
+      }
+
+      const glassRoughnessMap = createSurfaceCanvasMap('#b0b0b0', 50);
+      const glassReflectionMap = createSurfaceCanvasMap('#48678a', 95);
+      const glassRefractionMap = createSurfaceCanvasMap('#a5c8dd', 60);
+
+      // GLSL1 PBR benzeri su/cam malzemesi:
+      // roughnessMap pürüzü, reflectionMap yansımayı, refractionMap kırılmayı örnekler.
+      const glassShader = new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        uniforms: {
+          uTime: { value: 0 },
+          uBaseColor: { value: new THREE.Color(0x91c5d8) },
+          uOpacity: { value: 0.075 },
+          uRefractionIndex: { value: 1.12 },
+          uRoughness: { value: 0.08 },
+          uMetalness: { value: 0.12 },
+          uRainStrength: { value: 1.0 },
+          uReflectionMap: { value: glassReflectionMap },
+          uRefractionMap: { value: glassRefractionMap },
+          uRoughnessMap: { value: glassRoughnessMap }
+        },
+        vertexShader: `
+          varying vec3 vWorldPosition;
+          varying vec3 vWorldNormal;
+          varying vec2 vUv;
+          void main() {
+            vUv = uv;
+            vec4 world = modelMatrix * vec4(position, 1.0);
+            vWorldPosition = world.xyz;
+            vWorldNormal = normalize(mat3(modelMatrix) * normal);
+            gl_Position = projectionMatrix * viewMatrix * world;
+          }
+        `,
+        fragmentShader: `
+          precision highp float;
+          uniform float uTime;
+          uniform vec3 uBaseColor;
+          uniform float uOpacity;
+          uniform float uRefractionIndex;
+          uniform float uRoughness;
+          uniform float uMetalness;
+          uniform float uRainStrength;
+          uniform sampler2D uReflectionMap;
+          uniform sampler2D uRefractionMap;
+          uniform sampler2D uRoughnessMap;
+          varying vec3 vWorldPosition;
+          varying vec3 vWorldNormal;
+          varying vec2 vUv;
+
+          float hash(vec2 p) {
+            p = fract(p * vec2(123.34, 345.45));
+            p += dot(p, p + 34.345);
+            return fract(p.x * p.y);
+          }
+
+          void main() {
+            float roughTex = texture2D(uRoughnessMap, vUv * 3.0).r;
+            float roughness = clamp(uRoughness + roughTex * 0.42, 0.05, 0.95);
+            vec3 viewDir = normalize(cameraPosition - vWorldPosition);
+            vec3 normal = normalize(vWorldNormal);
+            float fresnel = pow(1.0 - max(dot(viewDir, normal), 0.0), 3.0);
+
+            vec2 rainUv = vUv * vec2(2.2, 5.0);
+            rainUv.y -= uTime * 0.16;
+            float streak = smoothstep(0.88, 1.0, 1.0 - abs(fract(rainUv.y * 8.0) - 0.5) * 2.0);
+            float drop = step(0.985, hash(floor(rainUv * vec2(18.0, 28.0))));
+
+            vec2 refractionUv = vUv + normal.xy * (uRefractionIndex - 1.0) * 0.04;
+            refractionUv += vec2(streak, -streak) * 0.012 * uRainStrength;
+            vec3 refracted = texture2D(uRefractionMap, refractionUv).rgb;
+            vec3 reflected = texture2D(uReflectionMap, vUv + normal.xy * roughness * 0.035).rgb;
+
+            vec3 clearGlass = mix(uBaseColor, refracted, 0.08);
+            vec3 color = mix(clearGlass, reflected, fresnel * 0.45 + uMetalness * 0.12);
+            color += vec3(0.42, 0.64, 0.78) * streak * drop * uRainStrength;
+            float alpha = uOpacity + fresnel * 0.08 + streak * drop * 0.06;
+            gl_FragColor = vec4(color, alpha);
+          }
+        `
+      });
+
+      const windowFrameMat = new THREE.MeshStandardMaterial({ color: 0x465565, metalness: 0.42, roughness: 0.32 });
+      function addGlassWall(width, position, rotationY = 0, horizontalAxis = 'x') {
+        const glass = new THREE.Mesh(new THREE.PlaneGeometry(width, 6.0), glassShader);
+        glass.position.copy(position);
+        glass.rotation.y = rotationY;
+        glass.renderOrder = 3;
+        scene.add(glass);
+
+        const beamLength = width + 0.12;
+        const horizontal = new THREE.BoxGeometry(
+          horizontalAxis === 'x' ? beamLength : 0.08,
+          0.08,
+          horizontalAxis === 'x' ? 0.08 : beamLength
+        );
+        [0.08, 5.98].forEach(y => {
+          const beam = new THREE.Mesh(horizontal, windowFrameMat);
+          beam.position.set(position.x, y, position.z);
+          scene.add(beam);
+        });
+
+        const divisions = 4;
+        for (let i = 0; i <= divisions; i++) {
+          const offset = -width / 2 + (width / divisions) * i;
+          const postGeometry = horizontalAxis === 'x'
+            ? new THREE.BoxGeometry(0.07, 6.0, 0.08)
+            : new THREE.BoxGeometry(0.08, 6.0, 0.07);
+          const post = new THREE.Mesh(postGeometry, windowFrameMat);
+          if (horizontalAxis === 'x') post.position.set(position.x + offset, 3.0, position.z);
+          else post.position.set(position.x, 3.0, position.z + offset);
+          scene.add(post);
+        }
+      }
+
+      addGlassWall(14.7, new THREE.Vector3(0, 3.0, -6.28), 0, 'x');
+      addGlassWall(14.7, new THREE.Vector3(0, 3.0, 6.28), Math.PI, 'x');
+      addGlassWall(12.45, new THREE.Vector3(-7.28, 3.0, 0), Math.PI / 2, 'z');
+      addGlassWall(12.45, new THREE.Vector3(7.28, 3.0, 0), -Math.PI / 2, 'z');
+
+      // Pencere dışı ağaç siluetleri
+      const outsideTrees = [];
+      for (let i = 0; i < 8; i++) {
+        const tree = new THREE.Group();
+        const z = -5.8 + i * 1.8;
+        const x = -9.2 - (i % 3) * 1.05;
+        const trunkMat = new THREE.MeshStandardMaterial({ color: 0x4a3022, roughness: 0.92, metalness: 0.02 });
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.24, 3.0, 9), trunkMat);
+        trunk.position.y = 1.5;
+        trunk.castShadow = true;
+        tree.add(trunk);
+
+        const foliageMat = new THREE.MeshStandardMaterial({
+          color: i % 2 ? 0x315c42 : 0x3d7050,
+          roughness: 0.82,
+          vertexColors: false
+        });
+        const crownOffsets = [
+          [0, 3.1, 0, 1.18], [-0.72, 2.65, 0.05, 0.82],
+          [0.72, 2.75, 0.12, 0.88], [0.05, 3.75, -0.1, 0.92],
+          [0.25, 2.55, 0.72, 0.72]
+        ];
+        crownOffsets.forEach(([cx, cy, cz, radius], leafIndex) => {
+          const crown = new THREE.Mesh(new THREE.IcosahedronGeometry(radius, 2), foliageMat);
+          crown.position.set(cx, cy, cz);
+          crown.scale.set(1.0, 0.82 + leafIndex * 0.025, 0.92);
+          crown.castShadow = true;
+          crown.receiveShadow = true;
+          tree.add(crown);
+        });
+        tree.position.set(x, 0, z);
+        scene.add(tree);
+        outsideTrees.push(tree);
+      }
+      outsideTrees.slice().forEach(tree => {
+        [Math.PI / 2, Math.PI, Math.PI * 1.5].forEach(rotation => {
+          const surroundingTree = tree.clone(true);
+          surroundingTree.position.copy(tree.position).applyAxisAngle(new THREE.Vector3(0, 1, 0), rotation);
+          surroundingTree.rotation.y = rotation;
+          scene.add(surroundingTree);
+          outsideTrees.push(surroundingTree);
+        });
+      });
+
+      // Bar tezgahı & espresso makinesi
+      const barCounter = new THREE.Mesh(new THREE.BoxGeometry(6.8, 1.15, 1.1), woodMat);
+      barCounter.position.set(0, 0.575, -4.8);
+      barCounter.castShadow = true;
+      scene.add(barCounter);
+      const counterFront = new THREE.Mesh(
+        new THREE.BoxGeometry(6.85, 0.16, 1.16),
+        new THREE.MeshPhysicalMaterial({ color: 0xb77738, roughness: 0.22, clearcoat: 0.65, clearcoatRoughness: 0.18 })
+      );
+      counterFront.position.set(0, 1.16, -4.8);
+      counterFront.castShadow = true;
+      scene.add(counterFront);
+
+      // Modern POS kasası
+      const register = new THREE.Group();
+      const registerBase = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.12, 0.58), darkMetal);
+      registerBase.position.y = 0.06;
+      const registerScreen = new THREE.Mesh(
+        new THREE.BoxGeometry(0.78, 0.48, 0.055),
+        new THREE.MeshPhysicalMaterial({ color: 0x0f172a, roughness: 0.12, metalness: 0.15, emissive: 0x164e63, emissiveIntensity: 0.35 })
+      );
+      registerScreen.position.set(0, 0.38, -0.02);
+      registerScreen.rotation.x = -0.18;
+      register.add(registerBase, registerScreen);
+      register.position.set(1.55, 1.18, -4.72);
+      scene.add(register);
+
+      // 3D barista
+      const barista = buildSculptedCharacter({
+        skinColor: '#d9a066', outfitColor: '#4a5568', laptopColor: '#38bdf8',
+        outfit: 'apron', hairStyle: 'bun',
+        accessories: { apron: true, headphones: false, glasses: true, beanie: false, scarf: false }
+      });
+      barista.root.position.set(-0.65, 0.05, -5.75);
+      barista.root.rotation.y = Math.PI;
+      barista.root.scale.setScalar(1.12);
+      scene.add(barista.root);
+      const espresso = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.62, 0.62), new THREE.MeshStandardMaterial({ color: 0xb91c1c, metalness: 0.55, roughness: 0.3 }));
+      espresso.position.set(-1.3, 1.5, -4.8);
+      scene.add(espresso);
+
+      const menuCanvas = document.createElement('canvas');
+      menuCanvas.width = 512;
+      menuCanvas.height = 256;
+      const menuCtx = menuCanvas.getContext('2d');
+      menuCtx.fillStyle = '#17120f';
+      menuCtx.fillRect(0, 0, 512, 256);
+      menuCtx.fillStyle = '#fbbf24';
+      menuCtx.font = '700 38px Inter, Arial';
+      menuCtx.fillText('BARISTA MENU', 46, 54);
+      menuCtx.fillStyle = '#fff7ed';
+      menuCtx.font = '600 27px Inter, Arial';
+      menuCtx.fillText('Espresso ........ 15', 46, 112);
+      menuCtx.fillText('Latte ............ 25', 46, 158);
+      menuCtx.fillText('Iced Mocha ..... 35', 46, 204);
+      const menuTexture = new THREE.CanvasTexture(menuCanvas);
+      const menuSign = new THREE.Mesh(
+        new THREE.BoxGeometry(3.05, 1.52, 0.08),
+        new THREE.MeshStandardMaterial({ map: menuTexture, roughness: 0.38, metalness: 0.08 })
+      );
+      menuSign.position.set(-3.65, 3.15, -6.08);
+      menuSign.rotation.y = 0.03;
+      scene.add(menuSign);
+
+      // Asma ampuller
+      [[-2.6, 1.2], [2.6, 1.2], [0, 3.4], [0, -4.3]].forEach(([x, z]) => {
+        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 12), new THREE.MeshBasicMaterial({ color: 0xffd580 }));
+        bulb.position.set(x, 4.1, z);
+        const light = new THREE.PointLight(0xffb454, 1.45, 11, 1.5);
+        light.position.set(x, 3.95, z);
+        scene.add(bulb, light);
+        bulbLights.push(light);
+      });
+
+      // Masalar & Sandalyeler
+      [[-2.6, 1.2], [2.6, 1.2], [0, 3.4]].forEach(([x, z]) => {
+        const top = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.1, 1.25), woodMat);
+        top.position.set(x, 0.78, z);
+        top.castShadow = true; top.receiveShadow = true;
+        scene.add(top);
+      });
+
+      SEATS.forEach(s => {
+        const chair = new THREE.Group();
+        const seat = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.08, 0.54), new THREE.MeshStandardMaterial({ color: 0x382d2d, roughness: 0.8 }));
+        seat.position.y = 0.48;
+        const back = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.48, 0.07), new THREE.MeshStandardMaterial({ color: 0x382d2d, roughness: 0.8 }));
+        back.position.set(0, 0.74, 0.24);
+        chair.add(seat, back);
+        chair.position.set(s.seatPos[0], 0, s.seatPos[2]);
+        chair.rotation.y = s.rotY;
+        scene.add(chair);
+      });
+
+      // Pencere Dışı Hava Parçacıkları (Yağmur / Kar / Sonbahar Yaprakları)
+      const WEATHER_COUNT = 340;
+      const weatherGeo = new THREE.BufferGeometry();
+      const weatherPos = new Float32Array(WEATHER_COUNT * 3);
+      for (let i = 0; i < WEATHER_COUNT; i++) {
+        const side = Math.floor(Math.random() * 4);
+        const outsideOffset = 8.2 + Math.random() * 6.5;
+        const alongWall = -8.5 + Math.random() * 17;
+        weatherPos[i * 3] = side === 0 ? -outsideOffset : side === 1 ? outsideOffset : alongWall;
+        weatherPos[i * 3 + 1] = Math.random() * 8.0;
+        weatherPos[i * 3 + 2] = side === 2 ? -outsideOffset : side === 3 ? outsideOffset : alongWall;
+      }
+      weatherGeo.setAttribute('position', new THREE.BufferAttribute(weatherPos, 3));
+      const weatherMat = new THREE.PointsMaterial({ color: 0x93c5fd, size: 0.11, transparent: true, opacity: 0.75 });
+      const weatherPoints = new THREE.Points(weatherGeo, weatherMat);
+      scene.add(weatherPoints);
+
+      // Buhar & Kalp Parçacıkları
+      const fxParticles = [];
+      function spawnFx(pos, hearts = false) {
+        const n = hearts ? 14 : 4;
+        for (let i = 0; i < n; i++) {
+          const mesh = new THREE.Mesh(
+            hearts ? new THREE.OctahedronGeometry(0.08) : new THREE.SphereGeometry(0.05, 6, 6),
+            new THREE.MeshBasicMaterial({ color: hearts ? (i % 2 ? 0xfb7185 : 0xfbbf24) : 0xffffff, transparent: true, opacity: 0.9 })
+          );
+          mesh.position.set(pos.x + (Math.random() - 0.5) * 0.22, pos.y + 0.12, pos.z + (Math.random() - 0.5) * 0.22);
+          scene.add(mesh);
+          fxParticles.push({ mesh, vy: 0.01 + Math.random() * 0.012, life: 1.0 });
+        }
+      }
+
+      function applyWeather(key) {
+        const cfg = WEATHER_CONFIG[key] || WEATHER_CONFIG.rainy;
+        profile.weather = key;
+        saveProfile();
+        startWeatherAudio(key);
+        scene.background = new THREE.Color(cfg.sky);
+        scene.fog = new THREE.FogExp2(cfg.fog, 0.026);
+        floor.material.color.setHex(key === 'snowy' ? 0xc8d2dc : key === 'rainy' ? 0x252323 : key === 'autumn' ? 0x563525 : 0x4b3828);
+        floor.material.roughness = key === 'rainy' ? 0.22 : key === 'snowy' ? 0.48 : 0.72;
+        floor.material.metalness = key === 'rainy' ? 0.16 : 0.0;
+        floor.material.clearcoat = key === 'rainy' ? 0.72 : key === 'snowy' ? 0.24 : 0.15;
+        floor.material.clearcoatRoughness = key === 'rainy' ? 0.12 : 0.35;
+        if (glassShader) {
+          glassShader.uniforms.uRainStrength.value = key === 'rainy' ? 1.0 : key === 'snowy' ? 0.18 : 0.0;
+          glassShader.uniforms.uRoughness.value = key === 'rainy' ? 0.16 : key === 'snowy' ? 0.09 : 0.055;
+          glassShader.uniforms.uOpacity.value = key === 'rainy' ? 0.04 : key === 'snowy' ? 0.03 : 0.02;
+          glassShader.uniforms.uBaseColor.value.setHex(
+            key === 'sunny' ? 0xeafaff : key === 'autumn' ? 0xf6e3cd : key === 'snowy' ? 0xedf6ff : 0xc9dceb
+          );
+        }
+        ambientLight.color.setHex(cfg.ambient);
+        sunLight.color.setHex(cfg.sun);
+        sunLight.intensity = cfg.sunInt;
+        bulbLights.forEach(l => { l.intensity = cfg.bulbInt; });
+        outsideTrees.forEach(tree => tree.children.forEach((child, index) => {
+          if (index > 0 && child.material) child.material.color.setHex(cfg.treeColor);
+          if (key === 'snowy' && index > 0) {
+            child.material.roughness = 0.72;
+          }
+        }));
+        weatherPoints.visible = cfg.mode !== 'none';
+        weatherMat.color.setHex(cfg.particleColor);
+        weatherMat.size = cfg.mode === 'leaves' ? 0.22 : cfg.mode === 'snow' ? 0.16 : 0.075;
+        weatherMat.opacity = cfg.mode === 'rain' ? 0.92 : 0.78;
+        document.getElementById('lobby-theme-label').textContent = `Aktif: ${cfg.label}`;
+        document.querySelectorAll('.weather-btn').forEach(b => b.classList.toggle('active', b.dataset.weather === key));
+      }
+
+      /* =====================================================================
+       * 6. AVATARLAR, LAPTOP, KAHVE ISMARLAMA & BROADCASTCHANNEL
+       * ===================================================================== */
+      const BOT_PEERS = [
+        { id: 'bot_deniz', name: 'Deniz', skinColor: '#e0ac69', outfitColor: '#10b981', laptopColor: '#34d399', outfit: 'sweater', hairStyle: 'short', accessories: { headphones: true, glasses: true }, seatId: 1, status: 'focus', remaining: 1380, minutes: 75 },
+        { id: 'bot_ece',   name: 'Ece',   skinColor: '#f5d0b5', outfitColor: '#c084fc', laptopColor: '#f472b6', outfit: 'hoodie',  hairStyle: 'bun',   accessories: { backpack: true, scarf: true }, seatId: 2, status: 'focus', remaining: 940,  minutes: 50 },
+        { id: 'bot_mert',  name: 'Mert',  skinColor: '#c68642', outfitColor: '#38bdf8', laptopColor: '#60a5fa', outfit: 'apron',   hairStyle: 'bob',   accessories: { beanie: true }, seatId: 4, status: 'break', remaining: 210,  minutes: 35 }
+      ];
+
+      const remotePeers = new Map();
+      let channel = null;
+      let laptopOpen = false;
+      let incomingFiles = [];
+      const avatarRegistry = new Map();
+      const labelsLayer = document.getElementById('labels-layer');
+      const seatHints = SEATS.map(s => {
+        const el = document.createElement('button');
+        el.className = 'seat-tag hidden';
+        el.textContent = 'Otur';
+        el.addEventListener('click', () => {
+          profile.seatId = s.id;
+          laptopOpen = false;
+          saveProfile();
+          broadcastPeer();
+          syncParticipants();
+          toast(`Masa ${s.id + 1} koltuğuna oturdun.`, 'success');
+        });
+        labelsLayer.appendChild(el);
+        return el;
+      });
+
+      function buildLaptopProp(ledHex, active) {
+        const g = new THREE.Group();
+        const base = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.03, 0.32), darkMetal);
+        const scr = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.28, 0.02), new THREE.MeshBasicMaterial({ color: active ? new THREE.Color(ledHex) : 0x334155 }));
+        scr.position.set(0, 0.15, -0.15);
+        scr.rotation.x = 0.2;
+        g.add(base, scr);
+        g.position.set(0, 0.84, -0.56);
+        return g;
+      }
+
+      function getParticipants() {
+        const list = [{ ...profile, id: profile.userId, status: timerRunning ? (MODES[timerMode].isFocus ? 'focus' : 'break') : 'idle', remaining: timerRemaining, minutes: profile.totalMinutes, isMe: true }];
+        remotePeers.forEach(p => list.push({ ...p, isRemote: true }));
+        if (profile.roomMode === 'invite' && remotePeers.size === 0) {
+          const taken = new Set(list.map(x => x.seatId));
+          BOT_PEERS.forEach(b => { if (!taken.has(b.seatId)) list.push(b); });
+        }
+        return list;
+      }
+
+      function syncParticipants() {
+        const people = getParticipants();
+        const ids = new Set(people.map(p => p.id));
+
+        avatarRegistry.forEach((v, id) => {
+          if (!ids.has(id)) {
+            scene.remove(v.root);
+            v.tag.remove();
+            avatarRegistry.delete(id);
+          }
+        });
+
+        people.forEach(p => {
+          const seat = SEATS[p.seatId] || SEATS[0];
+          const sig = JSON.stringify({ o: p.outfit, h: p.hairStyle, s: p.skinColor, c: p.outfitColor, l: p.laptopColor, a: p.accessories, st: p.status });
+          let entry = avatarRegistry.get(p.id);
+          if (!entry || entry.sig !== sig) {
+            if (entry) { scene.remove(entry.root); entry.tag.remove(); }
+            const rig = buildSculptedCharacter(p);
+            const laptop = buildLaptopProp(p.laptopColor || '#38bdf8', p.status === 'focus');
+            const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.06, 0.14, 12), new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.3 }));
+            cup.position.set(0.38, 0.9, -0.5);
+            const root = new THREE.Group();
+            root.add(rig.root, laptop, cup);
+            scene.add(root);
+
+            const tag = document.createElement('button');
+            tag.className = 'avatar-tag';
+            tag.addEventListener('click', () => { if (!p.isMe) openCoffeeGift(p); });
+            labelsLayer.appendChild(tag);
+
+            entry = { root, rig, laptop, cup, tag, sig, seatId: p.seatId, id: p.id, blinkTimer: Math.random() * 4 };
+            avatarRegistry.set(p.id, entry);
+          }
+
+          entry.root.position.set(seat.seatPos[0], 0, seat.seatPos[2]);
+          entry.root.rotation.y = seat.rotY;
+          entry.seatId = p.seatId;
+          entry.laptop.visible = p.isMe ? laptopOpen : p.status === 'focus' || p.status === 'break';
+
+          const badge = p.status === 'focus' ? `🟢 ${fmtTime(p.remaining)}` : p.status === 'break' ? '☕ Mola' : 'Hazır';
+          entry.tag.innerHTML = `<div class="text-[11px] font-semibold flex items-center gap-1.5"><span class="w-2 h-2 rounded-full" style="background:${p.outfitColor}"></span>${p.name} ${p.isMe ? '(Sen)' : ''}</div><div class="text-[10px] text-amber-200 tabular-nums">${badge}</div>`;
+        });
+
+        // Arkadaş listesi
+        const listEl = document.getElementById('friends-list');
+        document.getElementById('friends-count').textContent = people.length;
+        listEl.innerHTML = people.map(p => `
+          <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-white/5 border border-white/10">
+            <div class="min-w-0">
+              <div class="text-xs font-medium truncate">${p.name} ${p.isMe ? '<span class="text-amber-300">(Sen)</span>' : ''}</div>
+              <div class="text-[10px] text-slate-400 tabular-nums">${p.minutes || 0} dk</div>
+            </div>
+            ${!p.isMe ? `<button data-gift="${p.id}" class="gift-btn pill rounded-lg px-2 py-1 text-[10px] text-amber-200">☕ Ismarla</button>` : ''}
+          </div>
+        `).join('');
+        listEl.querySelectorAll('.gift-btn').forEach(b => b.addEventListener('click', () => {
+          const t = people.find(x => x.id === b.dataset.gift);
+          if (t) openCoffeeGift(t);
+        }));
+      }
+
+      function connectRoomChannel(code) {
+        if (channel) { try { channel.close(); } catch (_) {} }
+        remotePeers.clear();
+        if (profile.roomMode === 'solo') { syncParticipants(); return; }
+        try {
+          channel = new BroadcastChannel('kafe_odak_room_' + code);
+          channel.onmessage = (ev) => {
+            const d = ev.data;
+            if (!d || d.senderId === profile.userId) return;
+            if (d.type === 'peer') { remotePeers.set(d.senderId, { ...d.payload, ts: Date.now() }); syncParticipants(); }
+            if (d.type === 'coffee' && d.targetId === profile.userId) {
+              grantReward(d.xp, 0, 0);
+              toast(`☕ ${d.fromName} sana ${d.coffeeName} ısmarladı! (+${d.xp} XP)`, 'success');
+              dropGiftCup(d.targetId, d.coffee);
+            }
+            if (d.type === 'file' && d.targetId === profile.userId && d.buffer instanceof ArrayBuffer) {
+              const incoming = {
+                id: d.fileId,
+                fromName: d.fromName || 'Bir arkadaşın',
+                name: d.fileName || 'dosya',
+                mimeType: d.mimeType || 'application/octet-stream',
+                note: d.note || '',
+                buffer: d.buffer
+              };
+              incomingFiles.push(incoming);
+              showIncomingFileNotice(incoming);
+            }
+          };
+          broadcastPeer();
+        } catch (_) {}
+      }
+
+      function broadcastPeer() {
+        if (!channel || profile.roomMode === 'solo') return;
+        channel.postMessage({
+          type: 'peer',
+          senderId: profile.userId,
+          payload: {
+            id: profile.userId, name: profile.name, skinColor: profile.skinColor,
+            outfitColor: profile.outfitColor, laptopColor: profile.laptopColor,
+            outfit: profile.outfit, hairStyle: profile.hairStyle, accessories: profile.accessories,
+            seatId: profile.seatId, status: timerRunning ? (MODES[timerMode].isFocus ? 'focus' : 'break') : 'idle',
+            remaining: timerRemaining, minutes: profile.totalMinutes
+          }
+        });
+      }
+
+      function downloadIncomingFile(file) {
+        const blob = new Blob([file.buffer], { type: file.mimeType });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = file.name.replace(/[\\/:*?"<>|]/g, '_') || 'gelen-dosya';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        incomingFiles = incomingFiles.filter(item => item.id !== file.id);
+      }
+
+      function showIncomingFileNotice(file) {
+        const notice = document.createElement('div');
+        notice.className = 'pointer-events-auto glass rounded-2xl p-3 w-full border border-sky-300/50 flex flex-col gap-2 shadow-2xl';
+        const text = document.createElement('div');
+        text.className = 'text-xs text-sky-50';
+        text.textContent = `${file.fromName} sana "${file.name}" dosyasını gönderdi.${file.note ? ` Not: ${file.note}` : ''}`;
+        const actions = document.createElement('div');
+        actions.className = 'flex justify-end';
+        const download = document.createElement('button');
+        download.className = 'accent-btn rounded-lg px-3 py-1.5 text-xs';
+        download.textContent = 'Dosyayı indir';
+        download.addEventListener('click', () => {
+          downloadIncomingFile(file);
+          notice.remove();
+          toast(`${file.name} indiriliyor.`, 'success');
+        });
+        actions.appendChild(download);
+        notice.append(text, actions);
+        document.getElementById('toast-root').appendChild(notice);
+      }
+
+      function openBaristaMenu() {
+        const grid = document.getElementById('coffee-menu-grid');
+        grid.innerHTML = COFFEE_MENU.map(coffee => `
+          <button data-order="${coffee.id}" class="order-coffee pill rounded-2xl p-4 flex flex-col items-center gap-2 hover:border-amber-400/70">
+            <span class="text-3xl">${coffee.icon}</span>
+            <span class="text-sm font-bold">${coffee.name}</span>
+            <span class="text-xs text-amber-300">🪙 ${coffee.cost} · +${coffee.xp} XP</span>
+          </button>
+        `).join('');
+        openModal('modal-coffee-menu');
+        grid.querySelectorAll('.order-coffee').forEach(button => button.addEventListener('click', () => {
+          const coffee = COFFEE_MENU.find(item => item.id === button.dataset.order);
+          if (!coffee) return;
+          if (profile.coins < coffee.cost) {
+            toast('Yetersiz jeton. Odak oturumunu tamamla!', 'error');
+            return;
+          }
+          profile.coins -= coffee.cost;
+          saveProfile();
+          syncHud();
+          closeModals();
+          toast(`${coffee.name} siparişin alındı. Barista 2 dakika içinde masana gelecek.`, 'success');
+          setTimeout(() => {
+            dropGiftCup(profile.userId, coffee);
+            grantReward(coffee.xp, 0, 0);
+            toast(`${coffee.name} masana geldi! Afiyet olsun. +${coffee.xp} XP`, 'success');
+          }, 120000);
+        }));
+      }
+
+      let giftTarget = null;
+      function openCoffeeGift(target) {
+        giftTarget = target;
+        const modal = document.createElement('div');
+        modal.id = 'coffee-gift-overlay';
+        modal.className = 'fixed inset-0 z-[60] flex items-center justify-center bg-black/65 backdrop-blur-sm p-4';
+        modal.innerHTML = `
+          <div class="glass rounded-3xl w-full max-w-sm p-5 flex flex-col gap-4">
+            <div class="flex items-center justify-between">
+              <h3 class="text-base font-bold">${target.name} İçin Kahve Ismarla</h3>
+              <button id="close-gift" class="pill rounded-xl w-8 h-8 text-sm">✕</button>
+            </div>
+            <div class="grid grid-cols-2 gap-2.5">
+              ${COFFEE_MENU.map(c => `<button data-cid="${c.id}" class="pick-coffee pill rounded-2xl p-3 flex flex-col items-center gap-1"><span class="text-2xl">${c.icon}</span><span class="text-xs font-semibold">${c.name}</span><span class="text-[11px] text-amber-300">🪙 ${c.cost} • +${c.xp} XP</span></button>`).join('')}
+            </div>
+          </div>`;
+        document.body.appendChild(modal);
+        modal.querySelector('#close-gift').addEventListener('click', () => modal.remove());
+        modal.querySelectorAll('.pick-coffee').forEach(btn => btn.addEventListener('click', () => {
+          const coffee = COFFEE_MENU.find(x => x.id === btn.dataset.cid);
+          if (!coffee) return;
+          if (profile.coins < coffee.cost) { toast('Yetersiz jeton!', 'error'); return; }
+          profile.coins -= coffee.cost;
+          grantReward(coffee.xp, 0, 0);
+          dropGiftCup(target.id, coffee);
+          if (channel && target.isRemote) {
+            channel.postMessage({ type: 'coffee', senderId: profile.userId, fromName: profile.name, targetId: target.id, coffeeName: coffee.name, xp: coffee.xp, coffee });
+          }
+          toast(`${target.name} için ${coffee.name} ısmarlandı!`, 'success');
+          modal.remove();
+        }));
+      }
+
+      function dropGiftCup(targetId, coffee) {
+        const entry = avatarRegistry.get(targetId);
+        if (!entry) return;
+        const pos = new THREE.Vector3();
+        entry.cup.getWorldPosition(pos);
+        const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.08, 0.18, 12), new THREE.MeshStandardMaterial({ color: coffee.cupColor, emissive: coffee.liquid, emissiveIntensity: 0.25 }));
+        cup.position.set(pos.x, pos.y + 1.0, pos.z);
+        scene.add(cup);
+        let t = 0;
+        (function fall() {
+          t += 0.07;
+          cup.position.y = pos.y + Math.max(0.05, 1.0 * (1 - t * t));
+          if (t < 1) requestAnimationFrame(fall);
+          else { spawnFx(pos, true); setTimeout(() => scene.remove(cup), 5500); }
+        })();
+      }
+
+      /* =====================================================================
+       * 7. POMODORO ZAMANLAYICI & ÖDÜLLER
+       * ===================================================================== */
+      let timerMode = 'focus', timerRunning = false, timerEnd = null, timerRemaining = MODES.focus.duration, timerId = null;
+
+      function grantReward(xp, coins, streakDelta) {
+        profile.xp += xp;
+        profile.coins += coins;
+        profile.streak = Math.max(0, profile.streak + streakDelta);
+        while (profile.xp >= xpNeeded(profile.level)) {
+          profile.xp -= xpNeeded(profile.level);
+          profile.level += 1;
+          toast(`🎉 Seviye ${profile.level} oldun!`, 'success');
+        }
+        saveProfile();
+        syncHud();
+      }
+
+      function syncHud() {
+        document.getElementById('lobby-player-name').textContent = profile.name;
+        document.getElementById('lobby-level').textContent = profile.level;
+        document.getElementById('hud-room-code').textContent = profile.roomMode === 'solo' ? 'YALNIZ' : profile.roomCode;
+        document.getElementById('room-code-text').textContent = profile.roomCode;
+        document.getElementById('hud-level-badge').textContent = `Lv.${profile.level}`;
+        document.getElementById('hud-xp-badge').textContent = `${profile.xp} XP`;
+        document.getElementById('hud-coins-badge').textContent = profile.coins;
+        document.getElementById('hud-streak-badge').textContent = profile.streak;
+        document.getElementById('timer-readout').textContent = fmtTime(timerRemaining);
+      }
+
+      function pauseTimer() {
+        timerRunning = false;
+        clearInterval(timerId);
+        timerId = null;
+        if (timerEnd) timerRemaining = Math.max(0, (timerEnd - Date.now()) / 1000);
+        timerEnd = null;
+        document.getElementById('timer-toggle-btn').textContent = 'Başlat';
+        broadcastPeer();
+        syncParticipants();
+      }
+
+      function startTimer() {
+        if (timerRunning) return;
+        timerRunning = true;
+        timerEnd = Date.now() + timerRemaining * 1000;
+        document.getElementById('timer-toggle-btn').textContent = 'Duraklat';
+        broadcastPeer();
+        syncParticipants();
+        timerId = setInterval(() => {
+          const left = (timerEnd - Date.now()) / 1000;
+          if (left <= 0) {
+            const m = MODES[timerMode];
+            pauseTimer();
+            if (m.isFocus) profile.totalMinutes += Math.max(1, Math.round(m.duration / 60));
+            grantReward(m.xp, m.coins, m.isFocus ? 1 : 0);
+            playPianoChime();
+            toast(`✅ ${m.label} bitti! +${m.xp} XP, +${m.coins} jeton`, 'success');
+            timerRemaining = m.duration;
+            syncHud();
+          } else {
+            timerRemaining = left;
+            document.getElementById('timer-readout').textContent = fmtTime(timerRemaining);
+          }
+        }, 250);
+      }
+
+      /* =====================================================================
+       * 8. WEB AUDIO API — ERIK SATIE GNOSSIENNE NO.1 KEÇE PİYANO
+       * ===================================================================== */
+      let audioCtx = null, pianoGain = null, pianoPlaying = false, pianoStep = 0, pianoTimer = null;
+
+      // Gnossienne No.1 esintili yavaş, hipnotik motif (Hz)
+      const GNOSSIENNE_NOTES = [
+        { freq: 196.00, dur: 1.6 }, { freq: 293.66, dur: 1.2 }, { freq: 349.23, dur: 1.5 },
+        { freq: 311.13, dur: 1.8 }, { freq: 233.08, dur: 1.6 }, { freq: 293.66, dur: 1.9 },
+        { freq: 174.61, dur: 1.7 }, { freq: 261.63, dur: 1.3 }, { freq: 329.63, dur: 1.6 },
+        { freq: 293.66, dur: 2.0 }, { freq: 220.00, dur: 1.7 }, { freq: 261.63, dur: 2.2 }
+      ];
+
+      function ensureAudio() {
+        if (!audioCtx) {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          if (!Ctx) return null;
+          audioCtx = new Ctx();
+          pianoGain = audioCtx.createGain();
+          pianoGain.gain.value = parseFloat(document.getElementById('piano-volume-slider').value || '0.55');
+          pianoGain.connect(audioCtx.destination);
+        }
+        if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+        return audioCtx;
+      }
+
+      let weatherAudioNodes = [];
+      let weatherAudioTimer = null;
+      let weatherThunderTimer = null;
+
+      function stopWeatherAudio() {
+        weatherAudioNodes.forEach(node => {
+          try {
+            if (node.stop) node.stop();
+            if (node.disconnect) node.disconnect();
+          } catch (_) {}
+        });
+        weatherAudioNodes = [];
+        clearInterval(weatherAudioTimer);
+        clearTimeout(weatherThunderTimer);
+        weatherAudioTimer = null;
+        weatherThunderTimer = null;
+      }
+
+      function createNoiseBuffer(ctx, seconds = 3) {
+        const buffer = ctx.createBuffer(1, ctx.sampleRate * seconds, ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        let last = 0;
+        for (let i = 0; i < data.length; i++) {
+          const white = Math.random() * 2 - 1;
+          last = (last + 0.02 * white) / 1.02;
+          data[i] = (white * 0.65 + last * 0.35) * 0.45;
+        }
+        return buffer;
+      }
+
+      function startNoiseLoop(ctx, type) {
+        const source = ctx.createBufferSource();
+        source.buffer = createNoiseBuffer(ctx, 4);
+        source.loop = true;
+        const filter = ctx.createBiquadFilter();
+        const gain = ctx.createGain();
+        if (type === 'rain') {
+          filter.type = 'bandpass';
+          filter.frequency.value = 1600;
+          filter.Q.value = 0.7;
+          gain.gain.value = 0.16;
+        } else {
+          filter.type = 'lowpass';
+          filter.frequency.value = 650;
+          filter.Q.value = 0.8;
+          gain.gain.value = 0.19;
+        }
+        source.connect(filter);
+        filter.connect(gain);
+        gain.connect(ctx.destination);
+        source.start();
+        weatherAudioNodes.push(source, filter, gain);
+      }
+
+      function playThunder(ctx) {
+        const now = ctx.currentTime;
+        const source = ctx.createBufferSource();
+        source.buffer = createNoiseBuffer(ctx, 2.2);
+        const lowpass = ctx.createBiquadFilter();
+        lowpass.type = 'lowpass';
+        lowpass.frequency.setValueAtTime(220, now);
+        lowpass.frequency.exponentialRampToValueAtTime(55, now + 2.0);
+        const gain = ctx.createGain();
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.exponentialRampToValueAtTime(0.42, now + 0.025);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 2.1);
+        source.connect(lowpass);
+        lowpass.connect(gain);
+        gain.connect(ctx.destination);
+        source.start(now);
+        source.stop(now + 2.2);
+        weatherAudioNodes.push(source, lowpass, gain);
+      }
+
+      function playBirdChirp(ctx) {
+        const now = ctx.currentTime;
+        const chirps = 2 + Math.floor(Math.random() * 3);
+        for (let i = 0; i < chirps; i++) {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          const start = now + i * 0.13;
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(2200 + Math.random() * 700, start);
+          osc.frequency.exponentialRampToValueAtTime(3300 + Math.random() * 900, start + 0.09);
+          gain.gain.setValueAtTime(0.0001, start);
+          gain.gain.exponentialRampToValueAtTime(0.035, start + 0.018);
+          gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.11);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(start);
+          osc.stop(start + 0.12);
+          weatherAudioNodes.push(osc, gain);
+        }
+      }
+
+      function startWeatherAudio(key) {
+        stopWeatherAudio();
+        const ctx = ensureAudio();
+        if (!ctx) return;
+        if (key === 'rainy') {
+          startNoiseLoop(ctx, 'rain');
+          const scheduleThunder = () => {
+            if (Math.random() < 0.42) playThunder(ctx);
+            weatherThunderTimer = setTimeout(scheduleThunder, 7000 + Math.random() * 11000);
+          };
+          weatherThunderTimer = setTimeout(scheduleThunder, 5000);
+        } else if (key === 'sunny') {
+          playBirdChirp(ctx);
+          weatherAudioTimer = setInterval(() => {
+            if (Math.random() < 0.75) playBirdChirp(ctx);
+          }, 3500);
+        } else if (key === 'autumn') {
+          startNoiseLoop(ctx, 'wind');
+          weatherAudioTimer = setInterval(() => {
+            const ctxNow = ensureAudio();
+            if (!ctxNow) return;
+            const gust = ctxNow.createGain();
+            gust.gain.setValueAtTime(0.0001, ctxNow.currentTime);
+            gust.gain.linearRampToValueAtTime(0.12, ctxNow.currentTime + 1.2);
+            gust.gain.linearRampToValueAtTime(0.0001, ctxNow.currentTime + 3.5);
+            gust.connect(ctxNow.destination);
+            weatherAudioNodes.push(gust);
+          }, 5000);
+        }
+      }
+
+      function playFeltNote(freq, dur) {
+        const ctx = ensureAudio();
+        if (!ctx || !pianoGain) return;
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const over = ctx.createOscillator();
+        const filter = ctx.createBiquadFilter();
+        const env = ctx.createGain();
+
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, now);
+        over.type = 'triangle';
+        over.frequency.setValueAtTime(freq * 2, now);
+
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(980, now);
+        filter.frequency.exponentialRampToValueAtTime(280, now + dur);
+
+        env.gain.setValueAtTime(0.0001, now);
+        env.gain.linearRampToValueAtTime(0.24, now + 0.06);
+        env.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+        const overGain = ctx.createGain();
+        overGain.gain.value = 0.14;
+
+        osc.connect(filter);
+        over.connect(overGain);
+        overGain.connect(filter);
+        filter.connect(env);
+        env.connect(pianoGain);
+
+        osc.start(now); over.start(now);
+        osc.stop(now + dur + 0.05); over.stop(now + dur + 0.05);
+      }
+
+      function playPianoChime() {
+        [523.25, 659.25, 783.99].forEach((f, i) => setTimeout(() => playFeltNote(f, 1.3), i * 180));
+      }
+
+      function togglePiano() {
+        pianoPlaying = !pianoPlaying;
+        document.getElementById('piano-toggle-btn').textContent = pianoPlaying ? 'Duraklat' : 'Çal';
+        if (pianoPlaying) {
+          const tick = () => {
+            if (!pianoPlaying) return;
+            const n = GNOSSIENNE_NOTES[pianoStep % GNOSSIENNE_NOTES.length];
+            playFeltNote(n.freq, n.dur);
+            pianoStep += 1;
+            pianoTimer = setTimeout(tick, n.dur * 620);
+          };
+          tick();
+        } else {
+          clearTimeout(pianoTimer);
+        }
+      }
+
+      /* =====================================================================
+       * 9. EKRAN GEÇİŞLERİ, MODALLAR & MÜZİK BAĞLANTISI
+       * ===================================================================== */
+      function showScreen(name) {
+        document.getElementById('splash-screen').classList.toggle('hidden', name !== 'splash');
+        document.getElementById('lobby-screen').classList.toggle('hidden', name !== 'lobby');
+        document.getElementById('lobby-screen').classList.toggle('flex', name === 'lobby');
+        const inCafe = name === 'cafe';
+        document.getElementById('barista-prompt').style.display = inCafe ? 'flex' : 'none';
+        document.getElementById('laptop-prompt').style.display = inCafe && Number.isInteger(profile.seatId) ? 'flex' : 'none';
+        ['hud-top', 'hud-friends', 'hud-timer'].forEach(id => {
+          const el = document.getElementById(id);
+          el.classList.toggle('hidden', !inCafe);
+          el.classList.toggle('flex', inCafe);
+        });
+      }
+
+      function openModal(id) { document.getElementById(id).classList.remove('hidden'); document.getElementById(id).classList.add('flex'); }
+      function closeModals() {
+        document.querySelectorAll('[id^="modal-"]').forEach(m => { m.classList.add('hidden'); m.classList.remove('flex'); });
+        if (laptopOpen) {
+          laptopOpen = false;
+          syncParticipants();
+        }
+      }
+      document.querySelectorAll('.close-modal').forEach(b => b.addEventListener('click', closeModals));
+      function openLaptop() {
+        laptopOpen = true;
+        syncParticipants();
+        const recipient = document.getElementById('file-recipient-select');
+        recipient.replaceChildren(new Option('Arkadaşını seç...', ''));
+        remotePeers.forEach(peer => {
+          const option = new Option(peer.name || 'Arkadaş', peer.id);
+          recipient.add(option);
+        });
+        if (remotePeers.size === 0) {
+          recipient.options[0].textContent = 'Aynı odada çevrimiçi arkadaş yok';
+        }
+        document.getElementById('file-to-send').value = '';
+        document.getElementById('file-to-send').disabled = true;
+        document.getElementById('send-file-btn').disabled = true;
+        document.getElementById('file-send-status').textContent = remotePeers.size
+          ? 'Önce alıcıyı seç.'
+          : 'Arkadaşının aynı oda koduyla giriş yapması gerekiyor.';
+        openModal('modal-laptop');
+      }
+
+      document.getElementById('barista-prompt').addEventListener('click', openBaristaMenu);
+      document.getElementById('laptop-prompt').addEventListener('click', openLaptop);
+      document.getElementById('close-laptop-btn').addEventListener('click', closeModals);
+      document.getElementById('google-search-form').addEventListener('submit', event => {
+        event.preventDefault();
+        const query = document.getElementById('google-search-input').value.trim();
+        if (!query) return;
+        window.open(`https://www.google.com/search?q=${encodeURIComponent(query)}`, '_blank', 'noopener,noreferrer');
+      });
+
+      const recipientSelect = document.getElementById('file-recipient-select');
+      const fileInput = document.getElementById('file-to-send');
+      const sendFileButton = document.getElementById('send-file-btn');
+      const fileSendStatus = document.getElementById('file-send-status');
+      function updateFileSendButton() {
+        const file = fileInput.files[0];
+        const tooLarge = file && file.size > 10 * 1024 * 1024;
+        fileInput.disabled = !recipientSelect.value;
+        sendFileButton.disabled = !recipientSelect.value || !file || tooLarge;
+        if (tooLarge) fileSendStatus.textContent = 'Dosya boyutu 10 MB sınırını aşıyor.';
+        else if (file) fileSendStatus.textContent = `${file.name} seçildi. Göndermeye hazır.`;
+      }
+      recipientSelect.addEventListener('change', () => {
+        fileInput.value = '';
+        fileInput.disabled = !recipientSelect.value;
+        sendFileButton.disabled = true;
+        fileSendStatus.textContent = recipientSelect.value ? 'Şimdi dosyanı seç.' : 'Önce alıcıyı seç.';
+      });
+      fileInput.addEventListener('change', updateFileSendButton);
+      sendFileButton.addEventListener('click', async () => {
+        const file = fileInput.files[0];
+        const targetId = recipientSelect.value;
+        if (!file || !targetId || !channel || !remotePeers.has(targetId)) {
+          toast('Alıcı artık çevrimiçi değil veya oda bağlantısı yok.', 'error');
+          return;
+        }
+        if (file.size > 10 * 1024 * 1024) {
+          fileSendStatus.textContent = 'Dosya boyutu 10 MB sınırını aşıyor.';
+          return;
+        }
+        sendFileButton.disabled = true;
+        fileSendStatus.textContent = 'Dosya gönderiliyor...';
+        try {
+          const buffer = await file.arrayBuffer();
+          channel.postMessage({
+            type: 'file',
+            senderId: profile.userId,
+            targetId,
+            fileId: `${profile.userId}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+            fromName: profile.name,
+            fileName: file.name,
+            mimeType: file.type || 'application/octet-stream',
+            note: document.getElementById('file-note-input').value.trim(),
+            buffer
+          });
+          fileInput.value = '';
+          document.getElementById('file-note-input').value = '';
+          fileSendStatus.textContent = 'Dosya arkadaşına gönderildi.';
+          toast(`${file.name} dosyası gönderildi.`, 'success');
+        } catch (error) {
+          console.error('Dosya gönderimi başarısız:', error);
+          fileSendStatus.textContent = 'Dosya gönderilemedi. Oda bağlantısını kontrol et.';
+          toast('Dosya gönderilemedi.', 'error');
+        } finally {
+          updateFileSendButton();
+        }
+      });
+      window.addEventListener('keydown', (event) => {
+        if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+        if (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable="true"]')) return;
+        if (event.key.toLowerCase() === 'a') {
+          const cafeVisible = !document.getElementById('hud-top').classList.contains('hidden');
+          if (cafeVisible) openBaristaMenu();
+        }
+        if (event.key === 'Escape') closeModals();
+      });
+
+      document.getElementById('splash-enter-btn').addEventListener('click', () => showScreen('lobby'));
+      document.getElementById('lobby-quick-enter-btn').addEventListener('click', () => { showScreen('cafe'); connectRoomChannel(profile.roomCode); });
+      document.getElementById('back-to-lobby-btn').addEventListener('click', () => showScreen('lobby'));
+
+      document.getElementById('lobby-invite-btn').addEventListener('click', async () => {
+        if (window.location.protocol !== 'https:') {
+          toast('Davet bağlantısı paylaşmak için oyunu herkese açık bir HTTPS adresinde yayınla.', 'error');
+          return;
+        }
+        const inviteUrl = new URL('kafe_odak_indir.html', window.location.href);
+        inviteUrl.searchParams.set('room', profile.roomCode);
+        const message = `Kafe Odak Pomodoro'da beraber çalışalım! Oda kodu: ${profile.roomCode}`;
+        try {
+          if (navigator.share) {
+            await navigator.share({ title: 'Kafe Odak Pomodoro', text: message, url: inviteUrl.toString() });
+          } else {
+            window.open(`https://wa.me/?text=${encodeURIComponent(`${message} ${inviteUrl}`)}`, '_blank', 'noopener,noreferrer');
+          }
+        } catch (error) {
+          if (error.name === 'AbortError') return;
+          console.error('Davet paylaşımı başarısız:', error);
+          toast('Davet paylaşılamadı. Bağlantıyı tekrar dene.', 'error');
+        }
+      });
+      document.getElementById('lobby-create-room-card').addEventListener('click', () => openModal('modal-room'));
+      document.getElementById('hud-room-btn').addEventListener('click', () => openModal('modal-room'));
+      document.getElementById('mode-solo-btn').addEventListener('click', () => {
+        profile.roomMode = 'solo';
+        document.getElementById('mode-solo-btn').classList.add('active');
+        document.getElementById('mode-invite-btn').classList.remove('active');
+      });
+      document.getElementById('mode-invite-btn').addEventListener('click', () => {
+        profile.roomMode = 'invite';
+        if (!profile.roomCode || profile.roomCode.startsWith('SOLO')) profile.roomCode = 'KAFE-' + Math.floor(100 + Math.random() * 899);
+        document.getElementById('mode-invite-btn').classList.add('active');
+        document.getElementById('mode-solo-btn').classList.remove('active');
+        syncHud();
+      });
+      document.getElementById('copy-room-code-btn').addEventListener('click', () => {
+        const ta = document.createElement('textarea');
+        ta.value = profile.roomCode;
+        document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove();
+        toast('Oda kodu kopyalandı!', 'success');
+      });
+      document.getElementById('join-code-btn').addEventListener('click', () => {
+        const code = document.getElementById('join-code-input').value.trim().toUpperCase();
+        if (!code) return;
+        profile.roomMode = 'invite'; profile.roomCode = code; saveProfile(); syncHud(); toast(`${code} odasına geçildi.`, 'success');
+      });
+      document.getElementById('enter-room-confirm-btn').addEventListener('click', () => {
+        saveProfile(); closeModals(); showScreen('cafe'); connectRoomChannel(profile.roomCode); syncHud();
+      });
+
+      // Karakter stüdyosu
+      function openCharStudio() {
+        openModal('modal-char');
+        if (!previewRenderer) initPreviewStudio();
+        document.getElementById('char-name-input').value = profile.name;
+        document.getElementById('char-outfit-select').value = profile.outfit;
+        document.getElementById('char-hair-select').value = profile.hairStyle;
+        document.getElementById('char-skin-color').value = profile.skinColor;
+        document.getElementById('char-outfit-color').value = profile.outfitColor;
+        document.getElementById('char-laptop-color').value = profile.laptopColor;
+        document.querySelectorAll('.acc-btn').forEach(b => b.classList.toggle('active', !!profile.accessories[b.dataset.acc]));
+        rebuildPreviewCharacter(profile);
+      }
+
+      document.getElementById('lobby-edit-char-card').addEventListener('click', openCharStudio);
+      document.getElementById('hud-char-btn').addEventListener('click', openCharStudio);
+      document.getElementById('preview-reset-rot-btn').addEventListener('click', () => { previewRotY = 0.4; });
+
+      function readCharForm() {
+        return {
+          ...profile,
+          name: (document.getElementById('char-name-input').value || 'Misafir').trim().slice(0, 18),
+          outfit: document.getElementById('char-outfit-select').value,
+          hairStyle: document.getElementById('char-hair-select').value,
+          skinColor: document.getElementById('char-skin-color').value,
+          outfitColor: document.getElementById('char-outfit-color').value,
+          laptopColor: document.getElementById('char-laptop-color').value
+        };
+      }
+
+      ['char-outfit-select', 'char-hair-select', 'char-skin-color', 'char-outfit-color', 'char-laptop-color'].forEach(id => {
+        document.getElementById(id).addEventListener('input', () => rebuildPreviewCharacter(readCharForm()));
+      });
+      document.querySelectorAll('.acc-btn').forEach(btn => btn.addEventListener('click', () => {
+        const k = btn.dataset.acc;
+        profile.accessories[k] = !profile.accessories[k];
+        btn.classList.toggle('active', profile.accessories[k]);
+        rebuildPreviewCharacter(readCharForm());
+      }));
+      document.getElementById('save-char-btn').addEventListener('click', () => {
+        profile = readCharForm();
+        saveProfile(); syncHud(); broadcastPeer(); syncParticipants(); closeModals(); toast('Karakter kaydedildi!', 'success');
+      });
+
+      // Pencere teması
+      document.getElementById('lobby-theme-card').addEventListener('click', () => openModal('modal-weather'));
+      document.getElementById('hud-weather-btn').addEventListener('click', () => openModal('modal-weather'));
+      document.querySelectorAll('.weather-btn').forEach(b => b.addEventListener('click', () => applyWeather(b.dataset.weather)));
+
+      // Müzik modalı
+      document.getElementById('lobby-music-btn').addEventListener('click', () => openModal('modal-music'));
+      document.getElementById('hud-music-btn').addEventListener('click', () => openModal('modal-music'));
+      document.getElementById('hud-piano-btn').addEventListener('click', togglePiano);
+      document.getElementById('piano-toggle-btn').addEventListener('click', togglePiano);
+      document.getElementById('piano-volume-slider').addEventListener('input', (e) => {
+        if (pianoGain) pianoGain.gain.value = parseFloat(e.target.value);
+      });
+
+      document.getElementById('music-embed-btn').addEventListener('click', () => {
+        const raw = document.getElementById('music-url-input').value.trim();
+        const box = document.getElementById('music-embed-container');
+        let embedSrc = '';
+        const yt = raw.match(/(?:v=|youtu\.be\/|embed\/)([A-Za-z0-9_-]{6,})/);
+        const sp = raw.match(/open\.spotify\.com\/(track|playlist|album)\/([A-Za-z0-9]+)/);
+        if (yt) embedSrc = `https://www.youtube.com/embed/${yt[1]}?rel=0`;
+        else if (sp) embedSrc = `https://open.spotify.com/embed/${sp[1]}/${sp[2]}`;
+        if (!embedSrc) { toast('Geçerli bir Spotify veya YouTube bağlantısı gir.', 'error'); return; }
+        box.innerHTML = `<iframe src="${embedSrc}" class="w-full h-40 border-0" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"></iframe>`;
+      });
+
+      // Kamera, arkadaş listesi, zamanlayıcı ve JSON yedekleme
+      document.querySelectorAll('.cam-btn').forEach(btn => btn.addEventListener('click', () => {
+        camGoal = CAMERA_PRESETS[btn.dataset.cam] || CAMERA_PRESETS.overview;
+        document.querySelectorAll('.cam-btn').forEach(b => b.classList.toggle('active', b === btn));
+      }));
+      document.getElementById('toggle-friends-btn').addEventListener('click', (e) => {
+        const l = document.getElementById('friends-list');
+        const h = l.classList.toggle('hidden');
+        e.target.textContent = h ? 'Göster' : 'Gizle';
+      });
+      document.querySelectorAll('.mode-btn').forEach(b => b.addEventListener('click', () => {
+        pauseTimer(); timerMode = b.dataset.mode; timerRemaining = MODES[timerMode].duration;
+        document.querySelectorAll('.mode-btn').forEach(x => x.classList.toggle('active', x === b)); syncHud();
+      }));
+      document.getElementById('timer-toggle-btn').addEventListener('click', () => timerRunning ? pauseTimer() : startTimer());
+      document.getElementById('timer-reset-btn').addEventListener('click', () => { pauseTimer(); timerRemaining = MODES[timerMode].duration; syncHud(); });
+
+      document.getElementById('export-save-btn').addEventListener('click', () => {
+        const blob = new Blob([JSON.stringify(profile, null, 2)], { type: 'application/json' });
+        const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'kafe-odak-3d-profil.json'; a.click();
+      });
+      document.getElementById('import-save-input').addEventListener('change', (e) => {
+        const f = e.target.files?.[0]; if (!f) return;
+        const r = new FileReader();
+        r.onload = () => {
+          try { profile = { ...defaultProfile(), ...JSON.parse(String(r.result)) }; saveProfile(); syncHud(); applyWeather(profile.weather); syncParticipants(); toast('Profil yüklendi!', 'success'); }
+          catch { toast('Geçersiz JSON.', 'error'); }
+        };
+        r.readAsText(f);
+      });
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      // Bot sayaçları & senkron
+      setInterval(() => {
+        const now = Date.now();
+        remotePeers.forEach((v, k) => { if (now - v.ts > 9000) remotePeers.delete(k); });
+        BOT_PEERS.forEach(b => { b.remaining = b.remaining > 0 ? b.remaining - 1 : 900; });
+        broadcastPeer();
+        syncParticipants();
+      }, 1000);
+
+      // 60 FPS Döngü
+      const proj = new THREE.Vector3();
+      const clock = new THREE.Clock();
+      function animate() {
+        requestAnimationFrame(animate);
+        const dt = clock.getDelta();
+        const t = clock.elapsedTime;
+        if (glassShader) glassShader.uniforms.uTime.value = t;
+
+        if (camGoal) {
+          camera.position.lerp(camGoal.pos, 0.06);
+          controls.target.lerp(camGoal.target, 0.06);
+          if (camera.position.distanceTo(camGoal.pos) < 0.04) camGoal = null;
+        }
+        controls.update();
+
+        // Hava parçacıkları
+        if (weatherPoints.visible) {
+          const arr = weatherGeo.attributes.position.array;
+          const mode = WEATHER_CONFIG[profile.weather]?.mode || 'rain';
+          for (let i = 0; i < WEATHER_COUNT; i++) {
+            arr[i * 3 + 1] -= mode === 'rain' ? 0.19 : mode === 'snow' ? 0.04 : 0.035;
+            if (mode !== 'rain') arr[i * 3 + 2] += Math.sin(t + i) * 0.012;
+            if (arr[i * 3 + 1] < 0) arr[i * 3 + 1] = 8.0;
+          }
+          weatherGeo.attributes.position.needsUpdate = true;
+        }
+
+        // Karakter animasyonları (göz kırpma, nefes, yazı yazma)
+        const occupied = new Set();
+        avatarRegistry.forEach((entry) => {
+          occupied.add(entry.seatId);
+          const rig = entry.rig;
+          rig.headGroup.position.y = 1.46 + Math.sin(t * 2.1 + entry.seatId) * 0.012;
+          rig.leftArm.elbow.rotation.x = -0.95 + Math.sin(t * 9.5 + entry.seatId) * 0.08;
+          rig.rightArm.elbow.rotation.x = -0.95 + Math.cos(t * 9.5 + entry.seatId) * 0.08;
+
+          entry.blinkTimer -= dt;
+          const blink = entry.blinkTimer < 0.12 ? 1.0 : 0.08;
+          rig.eyelids.forEach(lid => { lid.scale.y = blink; });
+          if (entry.blinkTimer <= 0) entry.blinkTimer = 3.2 + Math.random() * 3.5;
+
+          if (Math.random() < 0.03 && entry.laptop.visible) {
+            entry.cup.getWorldPosition(proj);
+            spawnFx(proj, false);
+          }
+
+          entry.root.getWorldPosition(proj);
+          proj.y += 1.98;
+          proj.project(camera);
+          entry.tag.style.left = `${(proj.x * 0.5 + 0.5) * window.innerWidth}px`;
+          entry.tag.style.top = `${(-proj.y * 0.5 + 0.5) * window.innerHeight}px`;
+          entry.tag.style.opacity = proj.z < 1 ? '1' : '0';
+        });
+
+        for (let i = fxParticles.length - 1; i >= 0; i--) {
+          const p = fxParticles[i];
+          p.mesh.position.y += p.vy;
+          p.life -= 0.015;
+          p.mesh.material.opacity = Math.max(0, p.life);
+          if (p.life <= 0) { scene.remove(p.mesh); fxParticles.splice(i, 1); }
+        }
+
+        SEATS.forEach((s, i) => {
+          const tag = seatHints[i];
+          if (occupied.has(s.id)) { tag.classList.add('hidden'); return; }
+          proj.set(s.seatPos[0], 0.9, s.seatPos[2]).project(camera);
+          tag.classList.remove('hidden');
+          tag.style.left = `${(proj.x * 0.5 + 0.5) * window.innerWidth}px`;
+          tag.style.top = `${(-proj.y * 0.5 + 0.5) * window.innerHeight}px`;
+        });
+
+        renderer.render(scene, camera);
+
+        if (previewRenderer && previewRig && !document.getElementById('modal-char').classList.contains('hidden')) {
+          previewRig.root.rotation.y = previewRotY;
+          previewRenderer.render(previewScene, previewCamera);
+        }
+      }
+
+      syncHud();
+      applyWeather(profile.weather);
+      syncParticipants();
+      animate();
+    }
+  </script>
+</body>
+</html>
